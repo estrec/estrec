@@ -32,6 +32,7 @@ recs <- to_estimation(list(base = fit, full = fit2))   # a list of fits: a list 
 rec <- add_test(rec, wald(fit, keep = "^counter::-([2-9]|1[0-9]|20):"), label = "pre-trends")
 rec <- add_test(rec, marginaleffects::hypotheses(fit, "b1 + b2 * 0.25 = 0"))
 rec <- add_test(rec, car::linearHypothesis(fit, "x1 = x2"))
+check_digest(rec)                     # TRUE; add_digest(rec) reseals a record edited by hand
 rec <- to_estimation(fit, tests = list(wald(fit, keep = "^x")))   # or when writing the record
 write_estimation(rec, "fit.estrec.json")
 ```

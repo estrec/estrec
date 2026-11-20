@@ -157,6 +157,20 @@ write_estimation <- function(x, path, ...) {
   .est_sha256(.est_canonical_json(view))
 }
 
+# Exported, as in the Python package: seal a record built or changed by hand, and check one
+add_digest <- function(record) {
+  if (!is_estimation_record(record))
+    stop("`record` must be an estimation record (a list with schema \"estrec/0.1\")", call. = FALSE)
+  .est_add_digest(record, TRUE)
+}
+
+check_digest <- function(record) {
+  d <- record$meta$core_digest
+  if (is.null(d)) return(NA)
+  if (!is.list(d) || !identical(d$algorithm, "sha256")) return(FALSE)
+  identical(as.character(d$value), .est_core_digest(record))
+}
+
 .est_add_digest <- function(rec, digest = NULL) {
   if (is.null(digest)) digest <- requireNamespace("openssl", quietly = TRUE)
   else if (isTRUE(digest) && !requireNamespace("openssl", quietly = TRUE))

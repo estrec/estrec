@@ -145,3 +145,17 @@ f <- function() { dd <- d; lm(y ~ x, dd) }
 r <- to_estimation(f())
 stopifnot(r$specification$sample$rows_input == n, dropped(r)$missing == 1)
 cat("test-stats.R: all passed\n")
+
+# add_digest() / check_digest(): a record changed by hand is resealed, as in Python
+if (requireNamespace("openssl", quietly = TRUE)) {
+  r <- to_estimation(lm(y ~ x, data = d))
+  stopifnot(isTRUE(check_digest(r)))
+  r$parameters[[2]]$estimate <- 0
+  stopifnot(identical(check_digest(r), FALSE))
+  r <- add_digest(r)
+  stopifnot(isTRUE(check_digest(r)))
+  check(r, "lm_resealed")
+  r$meta$core_digest <- NULL
+  stopifnot(is.na(check_digest(r)))
+  stopifnot(inherits(try(add_digest(list(a = 1)), silent = TRUE), "try-error"))
+}

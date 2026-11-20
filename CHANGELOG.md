@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- R: `add_digest()` and `check_digest()`, as in the Python package: reseal a record built or
+  changed by hand (e.g. a mediation record made from a regression's record) so validators
+  don't warn that `meta.core_digest` doesn't match, and check whether one matches.
 - R: `lm` and `glm` fits (`to_estimation.lm`, `to_estimation.glm`). The model-based vcov with
   `summary()`'s tests by default; `vcov =` adds `"HC0"`-`"HC5"` (`sandwich::vcovHC`) and cluster
   formulas (`sandwich::vcovCL`, CRV1), tested as `lmtest::coeftest()` does. glm records claim

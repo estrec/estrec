@@ -257,6 +257,28 @@ lg <- m[[1]]; class(lg) <- c("estrec_bare", class(lg))
 e <- try(to_estimation(lg), silent = TRUE)
 stopifnot(inherits(e, "try-error"), grepl("without its type label", e, fixed = TRUE))
 
+# lean = TRUE fits: obs() and deviance() refuse them, but the record is the same as the full
+# fit's, apart from the log-likelihood (and AIC, BIC) that fixest can't compute for lean feols
+same_but <- function(a, b, skip = character(0)) {
+  a$meta$id <- b$meta$id <- a$meta$created <- b$meta$created <- NULL
+  a$meta$core_digest <- b$meta$core_digest <- NULL
+  a$history <- b$history <- NULL                       # timestamped
+  a$metrics[skip] <- NULL; b$metrics[skip] <- NULL
+  stopifnot(isTRUE(all.equal(a, b)))
+}
+for (w in list(NULL, ~w)) {
+  f0 <- feols(y ~ x + x2 | id + yr, d, cluster = ~id, weights = w)
+  fl <- feols(y ~ x + x2 | id + yr, d, cluster = ~id, weights = w, lean = TRUE, mem.clean = TRUE)
+  r0 <- to_estimation(f0, data = d, call = FALSE); rl <- to_estimation(fl, data = d, call = FALSE)
+  check(rl, paste0("lean", if (!is.null(w)) "_w"))
+  stopifnot(!is.null(r0$metrics$log_lik), is.null(rl$metrics$log_lik))
+  same_but(r0, rl, c("log_lik", "aic", "bic"))
+}
+d$cnt_l <- rpois(n, exp(0.3 * d$z))
+g0 <- fepois(cnt_l ~ z | id, d); gl <- fepois(cnt_l ~ z | id, d, lean = TRUE)
+rl <- to_estimation(gl, data = d, call = FALSE); check(rl, "lean_pois")
+same_but(to_estimation(g0, data = d, call = FALSE), rl)
+
 # Unsupported fits fail clearly
 stopifnot(inherits(try(to_estimation(fenegbin(cnt ~ x | id, d)), silent = TRUE), "try-error"),
           inherits(try(to_estimation(nls(y ~ a * x, d, start = list(a = 1))), silent = TRUE), "try-error"))

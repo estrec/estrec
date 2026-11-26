@@ -48,7 +48,7 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
   main <- fits[[1]]
 
   sample <- .fx_sample(fit, data)
-  used <- fixest::obs(fit)
+  used <- .fx_obs(fit)
 
   # Parameters, from the default vcov
   ct <- fixest::coeftable(main)
@@ -76,7 +76,7 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
   } else {
     metrics <- list(nobs = fit$nobs, df_residual = df.residual(fit),
                     r2 = .est_num(fixest::r2(fit, "r2")), adj_r2 = .est_num(fixest::r2(fit, "ar2")),
-                    sigma = .est_num(sigma(fit)), rss = .est_num(fit$ssr),
+                    sigma = .est_num(.fx_sigma(fit)), rss = .est_num(fit$ssr),
                     tss = .est_num(fit$ssr_null), log_lik = .est_num(as.numeric(logLik(fit))),
                     log_lik_null = .est_num(fit$ll_null), sq_corr_fitted = .est_num(fit$sq.cor),
                     aic = .est_num(stats::AIC(fit)), bic = .est_num(stats::BIC(fit)),
@@ -241,6 +241,21 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
 }
 
 # Rows in, the restriction (subset, split) and rows dropped by reason
+# fixest's sigma(), sqrt(deviance / (nobs - nparams)), from the fit's ssr (the weighted sum of
+# squared residuals, which is feols's deviance), since deviance() refuses lean fits. fixest's
+# logLik() of a lean feols fit is NA, and the record leaves it out.
+.fx_sigma <- function(fit) {
+  if (isTRUE(fit$lean) && !is.null(fit$ssr)) sqrt(fit$ssr / (fit$nobs - fit$nparams)) else sigma(fit)
+}
+
+# The rows of the original data the fit used, as fixest::obs() computes them. obs() refuses
+# fits made with lean = TRUE, but lean keeps obs_selection, so the rows are still known.
+.fx_obs <- function(fit) {
+  id <- seq_len(fit$nobs_origin)
+  for (s in fit$obs_selection) id <- id[s]
+  id
+}
+
 .fx_sample <- function(fit, data) {
   n0 <- fit$nobs_origin
   keep <- rep(TRUE, n0)
@@ -532,6 +547,6 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
     }
     if (!changed) break
   }
-  if (!setequal(alive, fixest::obs(fit))) return(NULL)
+  if (!setequal(alive, .fx_obs(fit))) return(NULL)
   list(separated = length(sep), singletons = length(sgl))
 }

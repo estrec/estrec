@@ -228,6 +228,41 @@ def test_singletons_and_missing(pyfixest_records):
     assert rec["specification"]["sample"]["dropped"] == {"missing": 2, "singletons": 3}
 
 
+def test_pyfixest_multiway_cluster_counts_and_fe_names(panel):
+    """pyfixest pads multiway cluster counts with their minimum (G_df="min"): the record counts
+    each cluster variable itself, in the rows the fit used. FE names are the formula's, in its
+    order (pyfixest 0.60 named them __fixed_effect__(<name>), in an order that varied)."""
+    if importlib.util.find_spec("pyfixest") is None:
+        pytest.skip("pyfixest not installed")
+    import warnings
+
+    import pandas as pd
+    import pyfixest as pf
+
+    sys.path.insert(0, str(CONVERTERS / "pyfixest"))
+    try:
+        from estimation_pyfixest import to_record
+    finally:
+        sys.path.pop(0)
+    d = pd.read_csv(panel)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = pf.feols("y ~ x1 + x2 | f1 + f2", d, vcov={"CRV1": "g+f2"})
+        rec = to_record(fit, d)
+    used = d.dropna(subset=["y", "x1", "x2"])
+    used = used[~used["f1"].isin([901, 902, 903])]  # the panel's three singletons
+    assert rec["metrics"]["nobs"] == len(used)
+    v = rec["structures"]["vcov"][0]
+    assert v["n_clusters"] == {"g": used["g"].nunique(), "f2": used["f2"].nunique()}
+    assert used["g"].nunique() != used["f2"].nunique()  # padding would make them equal
+    assert v["n_clusters_min"] == min(v["n_clusters"].values())
+    fes = rec["structures"]["fixed_effects"]
+    assert fes == [
+        {"kind": "object", "name": "f1", "levels": used["f1"].nunique()},
+        {"kind": "object", "name": "f2", "levels": used["f2"].nunique()},
+    ]
+
+
 @pytest.mark.parametrize("spec", list(SPECS))
 def test_model_f_in_tests(pyfixest_records, reghdfe_records, spec):
     """The model F is a test (category model). pyfixest and reghdfe agree on the statistic;

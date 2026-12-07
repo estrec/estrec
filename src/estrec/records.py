@@ -387,7 +387,7 @@ def _write_spill(s: dict, data: dict, path_stem: Path) -> tuple[Path, dict]:
                 cols = data.get("columns", [])
                 rows = data.get("rows", [])
                 table = pa.table({c: [r[j] for r in rows] for j, c in enumerate(cols)})
-            path = path_stem.with_suffix(".parquet")
+            path = path_stem.with_name(f"{path_stem.name}.parquet")  # not with_suffix: the stem has a dot
             pq.write_table(table, path)
             return path, {
                 "media_type": "application/vnd.apache.parquet",
@@ -396,7 +396,7 @@ def _write_spill(s: dict, data: dict, path_stem: Path) -> tuple[Path, dict]:
             }
         except (pa.ArrowInvalid, pa.ArrowTypeError):
             pass  # mixed column types: fall back to JSON
-    path = path_stem.with_suffix(".json")
+    path = path_stem.with_name(f"{path_stem.name}.json")  # not with_suffix: the stem has a dot
     path.write_text(_dumps(data), encoding="utf-8")
     return path, {"media_type": "application/json"}
 
@@ -412,8 +412,11 @@ def spill(
 
     A structure goes out if one of its arrays has more than `max_elements` elements; then,
     while the record is still above `max_bytes`, the largest remaining one goes. Only the
-    data fields move (a vcov keeps its type, ssc and cluster in the record). Returns the
-    ids of the new attachments. `record` must already be JSON-encoded (`to_json`)."""
+    data fields move (a vcov keeps its type, ssc and cluster in the record). The size step
+    stops at structures under `max_bytes / 16`: what keeps such a record large is elsewhere
+    (parameters, extensions), and spilling small structures (fixed_effects, numerics) only
+    hides them from profiles. Attachment files are `<stem>.<id>.parquet` (or `.json`).
+    Returns the ids of the new attachments. `record` must already be JSON-encoded (`to_json`)."""
     directory = Path(directory)
     attachments = record.setdefault("attachments", [])
     taken = {a.get("id") for a in attachments if isinstance(a, dict)}
@@ -450,7 +453,10 @@ def spill(
         slots = _structure_slots(record)
         if not slots:
             break
-        out(*max(slots, key=lambda t: len(_dumps(t[1]))))
+        big = max(slots, key=lambda t: len(_dumps(t[1])))
+        if len(_dumps(big[1]).encode()) < max_bytes / 16:
+            break
+        out(*big)
     if not attachments:
         del record["attachments"]
     return done

@@ -349,6 +349,36 @@ def test_large_vcov_spills_to_parquet_and_loads_back(tmp_path):
         est.load_structure(p, rec2, rec2["structures"]["vcov"][1])
 
 
+def test_every_spilled_structure_gets_its_own_file(tmp_path):
+    """Two spilled vcovs: two files (`big.vcov_0.parquet`, `big.vcov_1.parquet`), each matching
+    its sha256 and loading back to its own matrix (with_suffix once wrote both to big.parquet)."""
+    pytest.importorskip("pyarrow")
+    rec = fe_record(k=150)
+    p = tmp_path / "big.estrec.json"
+    out = est.write(rec, p)
+    paths = [est.attachment(out, v["attachment"])["path"] for v in out["structures"]["vcov"]]
+    assert paths == ["big.vcov_0.parquet", "big.vcov_1.parquet"]
+    rec2 = est.read(p)
+    assert errors(est.validate(rec2, base_dir=tmp_path)) == []
+    assert not [i for i in est.validate(rec2, base_dir=tmp_path) if "sha256" in i.message]
+    for i, link in enumerate(rec2["structures"]["vcov"]):
+        s = est.load_structure(p, rec2, link)
+        np.testing.assert_array_equal(np.array(s["data"]), np.asarray(rec["structures"]["vcov"][i]["data"]))
+
+
+def test_size_step_leaves_small_structures(tmp_path):
+    """A record large because of its parameters: spilling can't help, so the small
+    structures (fixed_effects, numerics) stay in the record where profiles can see them."""
+    rec = fe_record(k=3)
+    rec["parameters"] = rec["parameters"] + [
+        {"term": f"z{i}", "estimate": 0.1, "std_error": 0.1, "p_value": 0.5} for i in range(20_000)
+    ]
+    with pytest.warns(UserWarning, match="above 1,000,000"):
+        out = est.write(rec, tmp_path / "p.estrec.json")
+    assert "attachments" not in out
+    assert all(v.get("kind") != "link" for v in (out["structures"].get("fixed_effects") or []))
+
+
 def test_matrix_spills_to_json_without_pyarrow(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pyarrow", None)  # import pyarrow raises ImportError
     rec = fe_record(k=150)

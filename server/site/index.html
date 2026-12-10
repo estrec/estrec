@@ -35,7 +35,8 @@
     <p>The reference package (writer, validator, <code>estrec show</code>), and for pyfixest fits
     the <a href="https://github.com/estrec/estrec/blob/main/converters/pyfixest/estimation_pyfixest.py">converter</a>,
     saved next to your script:</p>
-    <pre>pip install "estrec[jsonschema] @ git+https://github.com/estrec/estrec"</pre>
+    <pre>pip install "estrec[jsonschema] @ git+https://github.com/estrec/estrec"
+curl -O https://raw.githubusercontent.com/estrec/estrec/main/converters/pyfixest/estimation_pyfixest.py</pre>
     <pre>import pyfixest as pf, estrec as ef
 from estimation_pyfixest import to_record
 fit = pf.feols("y ~ x1 + x2 | firm + year", data, vcov={"CRV1": "firm"})

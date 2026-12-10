@@ -260,7 +260,8 @@ def test_digest_same_for_numpy_and_python_values():
 
 def test_write_read_round_trip(tmp_path):
     p = tmp_path / "m.estrec.json"
-    out = est.write(fe_record(), p)
+    est.write(fe_record(), p)
+    out = est.read(p, nonfinite="string")
     assert out["schema"] == est.SCHEMA and out["meta"]["id"] and out["meta"]["created"]
     assert out["history"][0]["action"] == "created"
     assert "attachments" not in out  # small: nothing spilled
@@ -284,7 +285,8 @@ def test_write_does_not_change_the_input(tmp_path):
 def test_write_redacts_the_paths_given(tmp_path):
     rec = lm_record()
     rec["extensions"] = {"tool": {"host": "node7", "kept": 1}}
-    out = est.write(rec, tmp_path / "a.estrec.json", redact_identifying=["extensions.tool.host"])
+    est.write(rec, tmp_path / "a.estrec.json", redact_identifying=["extensions.tool.host"])
+    out = est.read(tmp_path / "a.estrec.json", nonfinite="string")
     assert out["extensions"]["tool"] == {"kept": 1}
     assert [h["action"] for h in out["history"]] == ["created", "redacted"]
     assert out["history"][1]["fields"] == ["extensions.tool.host"]
@@ -300,7 +302,8 @@ def test_text_fields_named_like_nonfinite_stay_strings(tmp_path):
 
 
 def test_digest_can_be_turned_off(tmp_path):
-    out = est.write(lm_record(), tmp_path / "a.estrec.json", digest=False)
+    est.write(lm_record(), tmp_path / "a.estrec.json", digest=False)
+    out = est.read(tmp_path / "a.estrec.json", nonfinite="string")
     assert "core_digest" not in out["meta"]
     assert any(i.level == "info" and "no digest" in i.message for i in est.validate(out))
 
@@ -328,7 +331,8 @@ def test_large_vcov_spills_to_parquet_and_loads_back(tmp_path):
     p = tmp_path / "big.estrec.json"
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # spilled, so no size warning
-        out = est.write(rec, p)
+        est.write(rec, p)
+        out = est.read(p, nonfinite="string")
     links = out["structures"]["vcov"]
     assert [v["kind"] for v in links] == ["link", "link"]
     assert links[1]["type"] == "CRV1" and links[1]["ssc"]["convention"] == "fixest" and links[1]["default"]
@@ -355,7 +359,8 @@ def test_every_spilled_structure_gets_its_own_file(tmp_path):
     pytest.importorskip("pyarrow")
     rec = fe_record(k=150)
     p = tmp_path / "big.estrec.json"
-    out = est.write(rec, p)
+    est.write(rec, p)
+    out = est.read(p, nonfinite="string")
     paths = [est.attachment(out, v["attachment"])["path"] for v in out["structures"]["vcov"]]
     assert paths == ["big.vcov_0.parquet", "big.vcov_1.parquet"]
     rec2 = est.read(p)
@@ -374,7 +379,8 @@ def test_size_step_leaves_small_structures(tmp_path):
         {"term": f"z{i}", "estimate": 0.1, "std_error": 0.1, "p_value": 0.5} for i in range(20_000)
     ]
     with pytest.warns(UserWarning, match="above 1,000,000"):
-        out = est.write(rec, tmp_path / "p.estrec.json")
+        est.write(rec, tmp_path / "p.estrec.json")
+    out = est.read(tmp_path / "p.estrec.json", nonfinite="string")
     assert "attachments" not in out
     assert all(v.get("kind") != "link" for v in (out["structures"].get("fixed_effects") or []))
 
@@ -383,7 +389,8 @@ def test_matrix_spills_to_json_without_pyarrow(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pyarrow", None)  # import pyarrow raises ImportError
     rec = fe_record(k=150)
     p = tmp_path / "big.estrec.json"
-    out = est.write(rec, p)
+    est.write(rec, p)
+    out = est.read(p, nonfinite="string")
     link = out["structures"]["vcov"][1]
     att = est.attachment(out, link["attachment"])
     assert att["media_type"] == "application/json" and att["path"].endswith(".json")

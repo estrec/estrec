@@ -501,9 +501,9 @@ def write_collection(
     source_dir: str | os.PathLike | None = None,
     by: dict | None = None,
     indent: int | None = 1,
-) -> dict:
-    """Write `collection` to `path` (`<name>.estrec-collection.json`) and return it as
-    written.
+) -> None:
+    """Write `collection` to `path` (`<name>.estrec-collection.json`). Returns None (read it
+    back with `read_collection` for the collection as written).
 
     `members="embed"` keeps the records in the file; `"jsonl"` writes them to
     `<name>.members.jsonl` beside it, listed in `attachments`; `"auto"` (default) embeds
@@ -539,7 +539,6 @@ def write_collection(
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text + "\n", encoding="utf-8")
     os.replace(tmp, path)
-    return coll
 
 
 def _ordered(coll: dict) -> dict:

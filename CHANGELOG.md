@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Python: `write` and `write_collection` return None (they returned the record or collection
+  as written, which a session then printed in full). Read the file back with `read` or
+  `read_collection` for what was written. dfeols reads back the same way, so its
+  `write_estimation` still returns the record.
 - Python: records and collections print as a summary instead of their JSON. The public
   functions (`new_record`, `read`, `write`, `prepare`, `from_pyfixest`, `new_collection`,
   `read_collection`, `write_collection`, ...) return `estrec.Record` and `estrec.Collection`,

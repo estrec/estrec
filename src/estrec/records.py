@@ -617,8 +617,9 @@ def write(
     indent: int | None = 1,
     level: int | None = None,
     purpose: str | Iterable[str] | None = None,
-) -> dict:
-    """Write `record` to `path` (`<name>.estrec.json`) and return it as written.
+) -> None:
+    """Write `record` to `path` (`<name>.estrec.json`). Returns None (read the file back
+    with `read` for the record as written), so a session doesn't echo the record.
 
     Large structures are spilled to side files next to it (`spill`), the core digest is
     computed after spilling (on by default), and the size limits are applied: a warning
@@ -648,7 +649,6 @@ def write(
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text + "\n", encoding="utf-8")
     os.replace(tmp, path)
-    return rec
 
 
 def loads(text: str | bytes, *, nonfinite: str = "float") -> dict:
@@ -2063,8 +2063,8 @@ def main(argv: list[str] | None = None) -> int:
             out = coll.redact_collection(
                 rec, salt=salt, schema=schemas, base_dir=Path(args.file).parent, paths=args.path
             )
-            written = coll.write_collection(out, args.output, members="auto")
-            n = len(written.get("members") or [])
+            coll.write_collection(out, args.output, members="auto")
+            n = len(out.get("members") or [])
             print(f"{args.output}: collection and {n} member records {out['history'][-1]['method']}")
             return 0
         if args.schema:
@@ -2099,9 +2099,9 @@ def main(argv: list[str] | None = None) -> int:
                 out = coll.reduce_collection(rec, args.level, schema=schemas, base_dir=Path(args.file).parent)
             except EstimationError as e:
                 ap.error(str(e))
-            written = coll.write_collection(out, args.output, members="auto")
+            coll.write_collection(out, args.output, members="auto")
             print(
-                f"{args.output}: collection and {len(written.get('members') or [])} members at level {args.level}"
+                f"{args.output}: collection and {len(out.get('members') or [])} members at level {args.level}"
             )
             return 0
         out = reduce(rec, args.level, schema=schemas)

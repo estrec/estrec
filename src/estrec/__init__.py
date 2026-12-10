@@ -152,7 +152,6 @@ for _name in (
     "prepare",
     "read",
     "loads",
-    "write",
     "redact",
     "reduce",
     "add_digest",
@@ -160,7 +159,6 @@ for _name in (
     "new_collection",
     "read_collection",
     "loads_collection",
-    "write_collection",
     "redact_collection",
     "reduce_collection",
 ):

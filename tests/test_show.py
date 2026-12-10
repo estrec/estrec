@@ -151,11 +151,12 @@ def test_records_and_collections_print_as_summaries(tmp_path):
     text = repr(coll)
     assert text.startswith("estrec collection: Two fits") and "2 members" in text
     assert "first" in text and "second" in text and "(0.500)" in text
-    written = ef.write_collection(coll, tmp_path / "c.estrec-collection.json")
-    assert isinstance(written, ef.Collection)
+    ef.write_collection(coll, tmp_path / "c.estrec-collection.json")
     back = ef.read_collection(tmp_path / "c.estrec-collection.json")
     assert isinstance(back, ef.Collection) and back["members"][0]["label"] == "first"
-    assert isinstance(ef.write(a, tmp_path / "a.estrec.json"), ef.Record)
+    # writing returns None, so a session prints nothing
+    assert ef.write(a, tmp_path / "a.estrec.json") is None
+    assert ef.write_collection(coll, tmp_path / "d.estrec-collection.json") is None
 
     # printing never fails: a dict too odd to summarize prints as a dict
     assert repr(ef.Record({"meta": 5})) == "{'meta': 5}"

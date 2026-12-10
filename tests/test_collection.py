@@ -92,7 +92,8 @@ def test_member_sha256_is_over_the_record_as_written():
 
 def test_write_and_read_embedded(tmp_path):
     p = tmp_path / "t1.estrec-collection.json"
-    written = ef.write_collection(paper(), p)
+    ef.write_collection(paper(), p)
+    written = ef.read_collection(p, nonfinite="string")
     assert list(written)[:3] == ["schema", "meta", "publication"]
     assert written["history"][-1]["action"] == "created"
     back = ef.read_collection(p)
@@ -104,7 +105,8 @@ def test_write_and_read_embedded(tmp_path):
 
 def test_write_members_file(tmp_path):
     p = tmp_path / "t1.estrec-collection.json"
-    written = ef.write_collection(paper(), p, members="jsonl")
+    ef.write_collection(paper(), p, members="jsonl")
+    written = ef.read_collection(p, nonfinite="string")
     f = tmp_path / "t1.members.jsonl"
     lines = f.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 2 and json.loads(lines[0])["meta"]["id"] == written["members"][0]["id"]
@@ -122,7 +124,8 @@ def test_write_members_file(tmp_path):
     assert "attachments" not in emb and emb["members"][1]["record"]["parameters"][0]["statistic"] == math.inf
     # written again, embedded, from the members file
     q = tmp_path / "t2.estrec-collection.json"
-    again = ef.write_collection(coll, q, members="embed", source_dir=tmp_path)
+    ef.write_collection(coll, q, members="embed", source_dir=tmp_path)
+    again = ef.read_collection(q, nonfinite="string")
     assert (
         "attachments" not in again and again["members"][0]["record"]["meta"]["id"] == coll["members"][0]["id"]
     )
@@ -131,7 +134,8 @@ def test_write_members_file(tmp_path):
 def test_auto_switches_to_a_members_file_above_the_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(col, "FAIL_BYTES", 2_000)
     p = tmp_path / "big.estrec-collection.json"
-    written = ef.write_collection(paper(), p)
+    ef.write_collection(paper(), p)
+    written = ef.read_collection(p, nonfinite="string")
     assert written["attachments"][0]["role"] == "members"
     assert (tmp_path / "big.members.jsonl").is_file()
 
@@ -447,14 +451,16 @@ def test_validator_checks_the_collection_level(schema):
 
 def test_reduce_collection(tmp_path):
     c = session_coll(level=5)
-    written = ef.write_collection(c, tmp_path / "s.estrec-collection.json", members="jsonl")
+    ef.write_collection(c, tmp_path / "s.estrec-collection.json", members="jsonl")
+    written = ef.read_collection(tmp_path / "s.estrec-collection.json", nonfinite="string")
     assert written["history"][-1]["by"]["name"] and written["history"][-1]["level"] == 5
     low = ef.reduce_collection(written, 4, base_dir=tmp_path)
     assert low["meta"]["parent"] == written["meta"]["id"] and low["meta"]["id"] != written["meta"]["id"]
     assert low["history"][-1]["action"] == "reduced" and "session.started" in low["history"][-1]["fields"]
     assert "clients" not in low["session"] and all("record" in m for m in low["members"])
     assert not [i for i in ef.validate_collection(low) if i.level == "error"]
-    out = ef.write_collection(paper(level=2), tmp_path / "p.estrec-collection.json")
+    ef.write_collection(paper(level=2), tmp_path / "p.estrec-collection.json")
+    out = ef.read_collection(tmp_path / "p.estrec-collection.json", nonfinite="string")
     assert "by" not in out["history"][-1] and out["history"][-1]["level"] == 2
 
 

@@ -16,19 +16,11 @@
   <p class="status"><b>0.1 draft for comment.</b> The format may still change. Issues and
   comments are welcome on <a href="https://github.com/estrec/estrec/issues">GitHub</a>.</p>
 
-  <h2>Start here</h2>
-  <ul class="links">
-    <li><a href="/viewer/"><b>Record viewer</b><span>Open records and collections, build a
-      regression table, export it or publish it. Files stay in your browser.</span></a></li>
-    <li><a href="https://github.com/estrec/estrec/blob/main/spec/estrec.md"><b>Specification</b><span>The
-      core, profiles, collections and disclosure levels.</span></a></li>
-    <li><a href="/schema/catalog.json"><b>Schemas</b><span>JSON Schema 2020-12, served at their
-      <code>$id</code>s under <code>/schema/</code>.</span></a></li>
-    <li><a href="https://github.com/estrec/estrec"><b>Source</b><span>The reference tools (MIT);
-      the spec and schemas are CC0.</span></a></li>
-  </ul>
-
-  <h2>Write a record</h2>
+  <h2>Quick start</h2>
+  <ol class="steps">
+  <li>
+  <p><b>Write a record after each model you fit.</b> One JSON file per model, written by your
+  own software. Pick your tool:</p>
   <div class="tabs" role="tablist" aria-label="Install estrec for">
     <button type="button" role="tab" id="tab-python" aria-controls="pane-python" aria-selected="true">Python</button>
     <button type="button" role="tab" id="tab-r" aria-controls="pane-r" aria-selected="false" tabindex="-1">R</button>
@@ -40,11 +32,17 @@
   </div>
   <div class="panes">
   <section class="pane" role="tabpanel" id="pane-python" aria-labelledby="tab-python">
-    <p>The reference validator, writer and redactor:</p>
-    <pre>pip install "estrec[jsonschema] @ git+https://github.com/estrec/estrec"
-estrec validate model.estrec.json</pre>
-    <p>Without git (the command above needs it on your PATH):</p>
-    <pre>pip install "estrec[jsonschema] @ https://github.com/estrec/estrec/archive/refs/heads/main.zip"</pre>
+    <p>The reference package (writer, validator, <code>estrec show</code>), and for pyfixest fits
+    the <a href="https://github.com/estrec/estrec/blob/main/converters/pyfixest/estimation_pyfixest.py">converter</a>,
+    saved next to your script:</p>
+    <pre>pip install "estrec[jsonschema] @ git+https://github.com/estrec/estrec"</pre>
+    <pre>import pyfixest as pf, estrec as ef
+from estimation_pyfixest import to_record
+fit = pf.feols("y ~ x1 + x2 | firm + year", data, vcov={"CRV1": "firm"})
+ef.write(to_record(fit, data), "fit.estrec.json")</pre>
+    <p>No git? Install from <code>https://github.com/estrec/estrec/archive/refs/heads/main.zip</code>
+    instead. Other models: build the record with <code>ef.new_record()</code>; see the
+    <a href="https://github.com/estrec/estrec#the-validator">README</a>.</p>
   </section>
   <section class="pane" role="tabpanel" id="pane-r" aria-labelledby="tab-r" hidden>
     <p>From fixest fits (<code>feols</code>, <code>feglm</code>, <code>fepois</code>):</p>
@@ -120,6 +118,41 @@ write_estimation(m, "fit.estrec.json"; data = df)</pre>
     show(tabs.indexOf(saved) >= 0 ? saved : tabs[0], false);
   })();
   </script>
+  </li>
+  <li>
+  <p><b>Look at them.</b> Open the <a href="/viewer/">record viewer</a> and drop in your
+  <code>.estrec.json</code> files or their folder (<b>Open files</b>, <b>Open folder</b>, or
+  <b>Examples</b> to try it first). The files are read in your browser, not uploaded. Or, in
+  a terminal, with the Python package:</p>
+  <pre>estrec show fit1.estrec.json fit2.estrec.json   # side by side
+estrec show fit.estrec.json                     # one record in detail</pre>
+  </li>
+  <li>
+  <p><b>Make a table.</b> In the viewer's <b>Table</b> tab, choose and order the columns, terms
+  and statistics, then copy or save it as LaTeX, Word, Markdown, HTML or CSV. Save it as a
+  <b>Table spec</b> too, and you can rebuild it after a rerun without redoing the layout:
+  <code>estrec table table2.estrec-table.json -f latex</code>.</p>
+  </li>
+  <li>
+  <p><b>Check and share.</b> <code>estrec validate fit.estrec.json</code> checks a record
+  against the schemas. <code>estrec redact fit.estrec.json -o share.estrec.json</code> removes
+  user, host and path details before you send it on. <b>Publish…</b> in the viewer gives a table
+  an unlisted link (below).</p>
+  </li>
+  </ol>
+
+  <h2>Reference</h2>
+  <ul class="links">
+    <li><a href="/viewer/"><b>Record viewer</b><span>Open records and collections, build a
+      regression table, export it or publish it. Files stay in your browser.</span></a></li>
+    <li><a href="https://github.com/estrec/estrec/blob/main/spec/estrec.md"><b>Specification</b><span>The
+      core, profiles, collections and disclosure levels.</span></a></li>
+    <li><a href="/schema/catalog.json"><b>Schemas</b><span>JSON Schema 2020-12, served at their
+      <code>$id</code>s under <code>/schema/</code>.</span></a></li>
+    <li><a href="https://github.com/estrec/estrec"><b>Source</b><span>The reference tools (MIT);
+      the spec and schemas are CC0.</span></a></li>
+  </ul>
+
 
   <h2>Published tables</h2>
   <p>A table published from the viewer gets an unlisted link at <code>estrec.org/t/…</code>.

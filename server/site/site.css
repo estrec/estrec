@@ -63,3 +63,8 @@ button:disabled { opacity: .5; cursor: default; }
 .pane > p:first-child { margin-top: 0; }
 .pane > :last-child { margin-bottom: 0; }
 .pane pre + p { margin-top: 14px; }
+.steps { padding-left: 1.4em; margin: 0; }
+.steps > li { margin: 0 0 20px; }
+.steps > li::marker { font-weight: 600; color: var(--accent); }
+.steps > li > p:first-child { margin-top: 0; }
+.steps pre + pre { margin-top: 10px; }

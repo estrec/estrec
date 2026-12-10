@@ -831,20 +831,57 @@ function renderHeads() {
   const box = $("heads");
   box.replaceChildren();
   const s = state.spec;
-  const on = (s.head || defaultHead(s)).slice();
-  const view = [...on, ...E.HEAD_KINDS.filter((k) => !on.includes(k))];
+  // items are kinds ("number", ...) or {row: label}, keyed "row:<label>"; every combined row
+  // (several terms) is offered as a heading row naming each column's term on it
+  const items = new Map();
+  for (const k of E.HEAD_KINDS) items.set(k, k);
+  for (const [label, names] of combinedRows(s)) if (names.length > 1) items.set(headKey({ row: label }), { row: label });
+  for (const k of s.head || []) if (!items.has(headKey(k))) items.set(headKey(k), k);
+  const on = (s.head || defaultHead(s)).map(headKey);
+  const view = [...on, ...[...items.keys()].filter((k) => !on.includes(k))];
   const save = () => {
-    const head = view.filter((k) => on.includes(k));
-    if (head.join() === defaultHead(s).join()) delete s.head; else s.head = head;
+    const head = view.filter((k) => on.includes(k)).map((k) => items.get(k));
+    if (head.map(headKey).join() === defaultHead(s).join()) delete s.head; else s.head = head;
     update();
   };
   view.forEach((k, i) => {
-    const cb = el("input", { type: "checkbox", id: `head-${k}`, checked: on.includes(k) });
+    const cb = el("input", { type: "checkbox", id: `head-${k.replace(/[^A-Za-z0-9_-]/g, "_")}`, checked: on.includes(k) });
     cb.addEventListener("change", () => { if (cb.checked) on.push(k); else on.splice(on.indexOf(k), 1); save(); });
+    const item = items.get(k);
+    const name = typeof item === "object" ? `Variable on \u201c${item.row}\u201d (each column's term)` : HEAD_NAMES[k];
     box.append(gripItem("head", on.includes(k) ? "" : "off", i, (a, b) => { moveTo(view, a, b); save(); },
-      el("label", { class: "fields inline" }, cb, el("span", { text: HEAD_NAMES[k] })),
+      el("label", { class: "fields inline" }, cb, el("span", { text: name })),
       toolButtons(view, i, save, el("span"))));
   });
+}
+
+// a heading row item's key: the kind, or "row:<label>" for {row: label}
+const headKey = (k) => (k && typeof k === "object" ? `row:${k.row}` : k);
+
+// each listed estimate row's label (its label, else first term) -> its terms, the top level's
+// rows then each panel's (spec/table.md 3.1)
+function combinedRows(s) {
+  const out = new Map();
+  for (const b of [s, ...(s.panels || [])]) {
+    for (const row of b.rows || []) {
+      const names = row.terms || (row.term ? [row.term] : []);
+      const label = row.label || names[0];
+      if (label && !out.has(label)) out.set(label, names);
+    }
+  }
+  return out;
+}
+
+// after the rows change: a {row} heading follows its row's new label, and goes when the row
+// no longer exists or no longer combines terms
+function syncRowHeads(renamed) {
+  const s = state.spec;
+  if (!Array.isArray(s.head)) return;
+  const rows = combinedRows(s);
+  s.head = s.head
+    .map((k) => (k && typeof k === "object" && renamed && renamed[k.row] !== undefined ? { row: renamed[k.row] } : k))
+    .filter((k) => !(k && typeof k === "object") || (rows.get(k.row) || []).length > 1);
+  if (s.head.map(headKey).join() === defaultHead(s).join()) delete s.head;
 }
 
 // a box per dependent variable in the columns, to rename it in the heading
@@ -1070,7 +1107,7 @@ function termRows(idx) {
   for (const row of s.rows || []) {
     const names = row.terms || [row.term];
     names.forEach((n) => taken.add(n));
-    out.push({ names, label: row.label || "", on: true, listed: true, ref: row.reference || null });
+    out.push({ names, label: row.label || "", on: true, listed: true, ref: row.reference || null, was: row.label || names[0] });
   }
   const keep = (s.keep || []).map((p) => { try { return new RegExp(p); } catch { return null; } }).filter(Boolean);
   const drop = (s.drop || []).map((p) => { try { return new RegExp(p); } catch { return null; } }).filter(Boolean);
@@ -1084,15 +1121,20 @@ function termRows(idx) {
 
 function materializeRows(view) {
   const s = blk();
+  const renamed = {};
   s.rows = view.filter((r) => r.on).map((r) => {
     const row = r.names.length > 1 ? { terms: r.names } : { term: r.names[0] };
     if (r.label && r.label !== r.names[0]) row.label = r.label;
     if (r.ref) row.reference = r.ref;
+    const now = r.label || r.names[0];
+    if (r.names.length > 1 && r.was && r.was !== now) renamed[r.was] = now;
+    r.was = now;
     return row;
   });
   s.keep_unlisted = false;
   delete s.keep;
   delete s.drop;
+  syncRowHeads(renamed);
 }
 
 function renderRows(idx) {
@@ -1102,6 +1144,29 @@ function renderRows(idx) {
   $("opt-unlisted").checked = blkView().keep_unlisted !== false;
   if (!view.length) { box.append(el("p", { class: "empty", text: "No terms yet." })); return; }
   const after = () => { materializeRows(view); update(); };
+  // combining rows: tick two or more, Combine selected puts their terms on one row (each
+  // column shows the first it has) and adds a heading row naming each column's term
+  const picked = new Set();
+  const combine = el("button", { class: "btn small", type: "button", id: "row-combine", text: "Combine selected", disabled: true,
+    title: "Show the ticked terms on one row (a treatment that is a different variable in each column, say), with a heading row naming each column's variable",
+    onclick: () => {
+      const idx = [...picked].sort((a, b) => a - b);
+      if (idx.length < 2) return;
+      const first = view[idx[0]];
+      const names = idx.flatMap((k) => view[k].names);
+      const row = { names, label: first.names.length > 1 ? first.label : "", on: true, listed: true, ref: null };
+      for (const k of idx.slice().reverse()) view.splice(k, 1);
+      view.splice(idx[0], 0, row);
+      materializeRows(view);
+      const label = row.label || names[0];
+      const s = state.spec;
+      const head = (s.head || defaultHead(s)).slice();
+      if (!head.some((k) => headKey(k) === `row:${label}`)) head.push({ row: label });
+      s.head = head;
+      update();
+      const inp = $(`row-label-${idx[0]}`);
+      if (inp) { inp.focus(); inp.select(); }
+    } });
   view.forEach((r, i) => {
     const on = el("input", { type: "checkbox", id: `row-on-${i}`, checked: r.on, "aria-label": `Show ${r.names.join(", ")}` });
     on.addEventListener("change", () => { r.on = on.checked; after(); });
@@ -1115,13 +1180,25 @@ function renderRows(idx) {
     refOn.addEventListener("change", () => { setRef(); refText.hidden = !refOn.checked; after(); });
     refText.addEventListener("input", () => { setRef(); materializeRows(view); update({ keepControls: true }); });
     refText.addEventListener("change", () => { setRef(); after(); });
+    const pick = el("input", { type: "checkbox", id: `row-pick-${i}`, "aria-label": `Select ${r.names.join(", ")} to combine`, disabled: !!r.ref });
+    pick.addEventListener("change", () => {
+      if (pick.checked) picked.add(i); else picked.delete(i);
+      combine.disabled = picked.size < 2;
+    });
+    const split = r.names.length > 1 ? el("button", { class: "btn small", type: "button", id: `row-split-${i}`, text: "Split",
+      title: "Back to one row per term",
+      onclick: () => { view.splice(i, 1, ...r.names.map((n) => ({ names: [n], label: "", on: true, listed: true, ref: null }))); after(); } }) : null;
+    if (r.names.length > 1) lab.placeholder = "Name this row (e.g. Treatment)";
     box.append(gripItem("term", r.on ? "" : "off", i, (a, b) => { moveTo(view, a, b); view[b].on = true; after(); },
       el("div", { class: "fields" },
         el("label", { class: "inline" }, on, el("span", { class: "mono", text: r.names.join(" | ") })),
         lab,
+        el("label", { class: "inline", title: "Tick two or more rows, then Combine selected" }, pick, el("span", { text: "Combine" })),
+        ...(split ? [split] : []),
         el("label", { class: "inline", title: "A reference category or a term left out of a model (an event study's reference period, say): shows this text where a column lacks the term, and a hollow dot at 0 on sparklines" }, refOn, el("span", { text: "Reference / omitted" }), refText)),
       toolButtons(view, i, after, el("span"))));
   });
+  box.append(combine);
   // a reference row for a term no record has (fixest's omitted period, say)
   box.append(el("button", { class: "btn small", type: "button", id: "row-ref-add", text: "+ Reference / omitted row",
     title: "A row for a reference category or a term no model has: — in every column, a hollow dot at 0 on sparklines; move it into place with the arrows",

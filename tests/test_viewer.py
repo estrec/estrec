@@ -202,6 +202,11 @@ def specs():
         s["response_labels"] = {"mpg": "Miles per gallon"}
         s["columns"][1]["header"] = "with hp"
         out.append(s)
+    # a row of several terms, and a heading row naming the term each column shows on it
+    s = copy.deepcopy(base)
+    s["rows"] = [{"terms": ["hp", "wt"], "label": "Power or weight"}]
+    s["head"] = ["number", "response", {"row": "Power or weight"}]
+    out.append(s)
     for unc in (
         ["std_error", {"sparkline": {}}],
         [{"sparkline": {"color": "#c0392b", "scale": "row"}}, "[{p_value}]"],

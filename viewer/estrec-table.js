@@ -606,10 +606,19 @@
     out.push(...blockIssues(spec, "", null));
     if (spec.head !== undefined && spec.head !== null) {
       if (!Array.isArray(spec.head)) out.push(issue("error", "head", "a list of 'number', 'response', 'label', 'spanner'"));
-      else spec.head.forEach((k, j) => {
-        if (!HEAD_KINDS.includes(k)) out.push(issue("error", `head[${j}]`, `'${k}' is not one of 'number', 'response', 'label', 'spanner'`));
-        else if (spec.head.indexOf(k) !== j) out.push(issue("error", `head[${j}]`, `'${k}' appears twice`));
-      });
+      else {
+        const labels = rowLabels(spec);
+        const seen = [];
+        spec.head.forEach((k, j) => {
+          if (k && typeof k === "object" && !Array.isArray(k)) {
+            if (Object.keys(k).join() !== "row" || typeof k.row !== "string" || !k.row) out.push(issue("error", `head[${j}]`, "a term heading row is {'row': '<row label>'}"));
+            else if (!labels.has(k.row)) out.push(issue("error", `head[${j}]`, `no estimate row is labelled '${k.row}'`));
+            else if (seen.includes(k.row)) out.push(issue("error", `head[${j}]`, `the row '${k.row}' appears twice`));
+            else seen.push(k.row);
+          } else if (!HEAD_KINDS.includes(k)) out.push(issue("error", `head[${j}]`, `'${k}' is not one of 'number', 'response', 'label', 'spanner' or {'row': ...}`));
+          else if (spec.head.indexOf(k) !== j) out.push(issue("error", `head[${j}]`, `'${k}' appears twice`));
+        });
+      }
     }
     out.push(...spannerIssues(spec, cols.length));
     out.push(...sigIssues(spec.significance, "significance"));
@@ -746,6 +755,21 @@
   // the heading rows, top to bottom (spec head; with column groups, by default spanner,
   // number, response); a spanner row has each group's label in its first column and
   // spans [{label, first, last}] with columns counted from 0
+  // each listed estimate row's label (its label, else its first term) -> its terms: the top
+  // level's rows, then each panel's; the first row with a label wins (spec 3.1)
+  function rowLabels(spec) {
+    const out = new Map();
+    for (const b of [spec, ...(Array.isArray(spec.panels) ? spec.panels : [])]) {
+      for (const row of (b && Array.isArray(b.rows) ? b.rows : [])) {
+        if (!row || typeof row !== "object") continue;
+        const names = row.terms || (row.term ? [row.term] : []);
+        const label = row.label || names[0];
+        if (label && !out.has(label)) out.set(label, names.map(String));
+      }
+    }
+    return out;
+  }
+
   function headRows(spec, cols) {
     const out = [];
     const groups = spec.spanners || [];
@@ -760,6 +784,12 @@
           spans.push({ label: g.label, first, last });
         }
         out.push({ kind: "spanner", cells, spans });
+        continue;
+      }
+      if (kind && typeof kind === "object") {
+        // the term each column shows on that row: the first of the row's terms it has
+        const names = rowLabels(spec).get(kind.row) || [];
+        out.push({ kind: "row", row: kind.row, cells: cols.map((c) => names.find((n) => c.order.includes(n)) || "") });
         continue;
       }
       const cells = cols.map((c) => c[kind]);
@@ -1901,7 +1931,7 @@
     const used = [...new Set(t.column_records || [])].map((id) => byId.get(id)).filter(Boolean);
     const json = JSON.stringify({ columns: t.column_records || [], records: used }).replace(/</g, "\\u003c");
     // the first heading row with a cell per column (not the column groups) opens the records
-    const table = renderHTML(t).replace(/(<tr class="head-(?:number|response|label)">)<th><\/th>(.*?)<\/tr>/, (_, tr, ths) => {
+    const table = renderHTML(t).replace(/(<tr class="head-(?:number|response|label|row)">)<th><\/th>(.*?)<\/tr>/, (_, tr, ths) => {
       let i = 0;
       return tr + "<th></th>" + ths.replace(/<th( colspan="2")?>(.*?)<\/th>/g, (__, sp, h) => `<th${sp || ""}><button type="button" class="col" data-col="${i++}" aria-haspopup="dialog">${h}</button></th>`) + "</tr>";
     });

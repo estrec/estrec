@@ -96,7 +96,18 @@
     "head": {
       "description": "The heading rows, top to bottom: column numbers (1), (2), ...; the dependent variable; the column labels (`header`, else the member label, else the record's title). A `spanner` row shows the column groups (`spanners`). Default [\"number\", \"response\"], with `spanner` on top when there are column groups; [] for none.",
       "type": "array",
-      "items": {"enum": ["number", "response", "label", "spanner"]},
+      "items": {
+        "oneOf": [
+          {"enum": ["number", "response", "label", "spanner"]},
+          {
+            "description": "The term each column shows on the estimate row with this label: which variable each column used on a row of several terms.",
+            "type": "object",
+            "properties": {"row": {"type": "string", "minLength": 1}},
+            "required": ["row"],
+            "additionalProperties": false
+          }
+        ]
+      },
       "uniqueItems": true
     },
     "response_labels": {

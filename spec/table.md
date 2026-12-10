@@ -103,7 +103,13 @@ say).
   `response_labels` MAY give display names, `{"fare_log": "log(fare)"}`;
 - `"label"`: the column's `header`, else its collection member's label, else the record's
   title;
-- `"spanner"`: the column groups (3.2).
+- `"spanner"`: the column groups (3.2);
+- `{"row": "<label>"}`: for the estimate row with that label (4), the term each column shows
+  on it, by its name in the record: under a row of several `terms` (`"Treatment"` over
+  `treat_a`, `treat_b`, ...), it says which variable each column used. A column with none of
+  the row's terms is blank. The row is the first in `rows` (a panel's after the top level's)
+  whose `label`, else first term, is `<label>`; naming no row is an error. Several such
+  rows MAY appear, each label once.
 
 The default is `["number", "response"]`, with `"spanner"` first when the spec has column
 groups. `["label", "number", "response"]` puts labels on

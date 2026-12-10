@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Tables: a heading row `{"row": "<label>"}` names, per column, the term it shows on that
+  estimate row: over a row of several `terms` ("Treatment" for `treat_a`, `treat_b`, ...), it
+  says which variable each column used (spec/table.md 3.1). Python, the viewer and R; the
+  schema allows it in `head`. R: a row of several terms showed two estimates under one label
+  (a modelsummary error) when a column had more than one of them; it now shows the first, as
+  the spec says.
+- Viewer: **Combine** tick boxes in Terms and **Combine selected** put several terms on one row
+  you name, and add that heading row (switch it off or move it under heading rows); **Split**
+  undoes it. Renaming the row keeps its heading row. **Under each estimate** offers
+  **Estimate, without stars**.
 - Python: `write` and `write_collection` return None (they returned the record or collection
   as written, which a session then printed in full). Read the file back with `read` or
   `read_collection` for what was written. dfeols reads back the same way, so its

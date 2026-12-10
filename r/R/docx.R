@@ -88,11 +88,13 @@
 # spans (columns counted from 0).
 .tab_head_rows <- function(spec, cols, found, tidies) {
   groups <- spec$spanners %||% list()
-  kinds <- if ("head" %in% names(spec)) as.character(unlist(spec$head))
-           else c(if (length(groups)) "spanner", "number", "response")
-  .tab_head(spec, cols, found, tidies)  # checks `head`
+  kinds <- .tab_head_items(spec, c(if (length(groups)) "spanner", "number", "response"))
   out <- list()
   for (k in kinds) {
+    if (is.list(k)) {  # the term each column shows on that estimate row
+      out <- c(out, list(list(kind = "row", row = k$row, cells = .tab_row_cells(spec, k$row, tidies))))
+      next
+    }
     if (k == "spanner") {
       if (!length(groups)) next
       n <- length(cols)

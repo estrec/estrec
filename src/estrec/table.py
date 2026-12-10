@@ -356,10 +356,22 @@ def _structural(spec: dict) -> list[Issue]:
         if not isinstance(head, list):
             out.append(Issue("error", "head", "a list of 'number', 'response', 'label', 'spanner'"))
         else:
+            labels = _row_labels(spec)
             for j, k in enumerate(head):
-                if k not in HEAD_KINDS:
+                if isinstance(k, dict):
+                    if set(k) != {"row"} or not isinstance(k["row"], str) or not k["row"]:
+                        out.append(Issue("error", f"head[{j}]", "a term heading row is {'row': '<row label>'}"))
+                    elif k["row"] not in labels:
+                        out.append(Issue("error", f"head[{j}]", f"no estimate row is labelled {k['row']!r}"))
+                    elif head.index(k) != j:
+                        out.append(Issue("error", f"head[{j}]", f"the row {k['row']!r} appears twice"))
+                elif k not in HEAD_KINDS:
                     out.append(
-                        Issue("error", f"head[{j}]", f"{k!r} is not one of 'number', 'response', 'label', 'spanner'")
+                        Issue(
+                            "error",
+                            f"head[{j}]",
+                            f"{k!r} is not one of 'number', 'response', 'label', 'spanner' or {{'row': ...}}",
+                        )
                     )
                 elif head.index(k) != j:
                     out.append(Issue("error", f"head[{j}]", f"{k!r} appears twice"))
@@ -1058,6 +1070,22 @@ def _column_response(c: dict, record: dict, rows: list[dict], labels: dict) -> s
     return str(labels.get(name, name))
 
 
+def _row_labels(spec: dict) -> dict[str, list[str]]:
+    """Each listed estimate row's label (its `label`, else its first term) -> its terms: the
+    top level's rows, then each panel's; the first row with a label wins (spec 3.1)."""
+    out: dict[str, list[str]] = {}
+    blocks = [spec] + [p for p in spec.get("panels") or [] if isinstance(p, dict)]
+    for b in blocks:
+        for row in b.get("rows") or []:
+            if not isinstance(row, dict):
+                continue
+            names = row.get("terms") or ([row["term"]] if row.get("term") else [])
+            label = row.get("label") or (names[0] if names else None)
+            if label and label not in out:
+                out[label] = [str(n) for n in names]
+    return out
+
+
 def _head_rows(spec: dict, cols: list[dict]) -> list[dict]:
     """The heading rows, top to bottom (spec `head`; with column groups, by default
     `["spanner", "number", "response"]`); a response or label row that would be empty in every
@@ -1076,6 +1104,12 @@ def _head_rows(spec: dict, cols: list[dict]) -> list[dict]:
                 cells[first] = g["label"]
                 spans.append({"label": g["label"], "first": first, "last": last})
             out.append({"kind": "spanner", "cells": cells, "spans": spans})
+            continue
+        if isinstance(kind, dict):
+            # the term each column shows on that row: the first of the row's terms it has
+            names = _row_labels(spec).get(kind["row"], [])
+            cells = [next((n for n in names if n in c["order"]), "") for c in cols]
+            out.append({"kind": "row", "row": kind["row"], "cells": cells})
             continue
         cells = [c[kind] for c in cols]
         if kind != "number" and not any(cells):

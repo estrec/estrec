@@ -230,3 +230,14 @@ if (dir.exists(ex) && dir.exists(refs)) {
   stopifnot(identical(estrec:::.tab_crc32(charToRaw("123456789")), -873187034L))  # 0xCBF43926
 }
 cat("test-table: ok\n")
+
+# a row of several terms, and a heading row naming the term each column shows on it
+if (dir.exists(ex)) {
+  spec <- jsonlite::read_json(file.path(ex, "paper.estrec-table.json"))
+  spec$rows <- list(list(terms = list("hp", "wt"), label = "Power or weight"))
+  spec$head <- list("number", "response", list(row = "Power or weight"))
+  txt <- render_table(spec, output = "markdown", base_dir = ex)
+  stopifnot(any(grepl("\\|\\s+\\|\\s*wt\\s*\\|\\s*hp\\s*\\|\\s*hp\\s*\\|", txt)))
+  bad <- spec; bad$head <- list("number", list(row = "Nope"))
+  stopifnot(inherits(try(render_table(bad, output = "markdown", base_dir = ex), silent = TRUE), "try-error"))
+}

@@ -65,6 +65,16 @@ render_table <- function(spec, output = "default", records = NULL, base_dir = NU
     coef_map <- c(coef_map, stats::setNames(rep(lab, length(names_)), names_))
     taken <- c(taken, names_)
   }
+  # a row of several terms shows the first one a column has (spec/table.md 4): a column with
+  # two of them would give modelsummary two estimates with one label
+  for (r in spec$rows %||% list()) {
+    names_ <- unlist(r$terms)
+    if (length(names_) < 2L) next
+    tidies <- lapply(tidies, function(t) {
+      hit <- names_[names_ %in% t$term]
+      if (length(hit) > 1L) t[!t$term %in% hit[-1], , drop = FALSE] else t
+    })
+  }
   if (!isFALSE(spec$keep_unlisted)) {
     keep <- unlist(spec$keep); drop <- unlist(spec$drop)
     for (p in c(keep, drop)) tryCatch(grepl(p, "", perl = TRUE),
@@ -521,13 +531,54 @@ render_table <- function(spec, output = "default", records = NULL, base_dir = NU
 
 .tab_head_kinds <- c("number", "response", "label", "spanner")
 
+# Each listed estimate row's label (its label, else its first term) -> its terms: the top
+# level's rows, then each panel's; the first row with a label wins (spec/table.md 3.1).
+.tab_row_labels <- function(spec) {
+  out <- list()
+  for (b in c(list(spec), spec$panels %||% list())) {
+    for (row in b$rows %||% list()) {
+      names <- as.character(unlist(row$terms %||% row$term))
+      label <- row$label %||% if (length(names)) names[1] else NULL
+      if (!is.null(label) && is.null(out[[label]])) out[[label]] <- names
+    }
+  }
+  out
+}
+
+# `head` as a list of items: a kind ("number", ...) or list(row = "<label>"), checked.
+.tab_head_items <- function(spec, default = c("number", "response")) {
+  if (!"head" %in% names(spec)) return(as.list(default))
+  items <- lapply(spec$head, function(k) if (is.list(k)) k else as.character(k))
+  labels <- .tab_row_labels(spec)
+  seen <- character()
+  for (k in items) {
+    if (is.list(k)) {
+      if (!identical(names(k), "row") || !is.character(k$row) || !nzchar(k$row))
+        stop("head: a term heading row is list(row = '<row label>')", call. = FALSE)
+      if (is.null(labels[[k$row]])) stop("head: no estimate row is labelled '", k$row, "'", call. = FALSE)
+      key <- paste0("row:", k$row)
+    } else {
+      if (!k %in% .tab_head_kinds)
+        stop("head: '", k, "' is not one of 'number', 'response', 'label', 'spanner' or list(row = ...)", call. = FALSE)
+      key <- k
+    }
+    if (key %in% seen) stop("head: '", sub("^row:", "", key), "' appears twice", call. = FALSE)
+    seen <- c(seen, key)
+  }
+  items
+}
+
+# The term each column shows on the estimate row labelled `label`: the first of its terms
+# the column has, else "".
+.tab_row_cells <- function(spec, label, tidies) {
+  names <- .tab_row_labels(spec)[[label]]
+  vapply(tidies, function(t) { hit <- names[names %in% t$term]; if (length(hit)) hit[1] else "" }, "")
+}
+
 # The heading rows' cells, top to bottom: a list of character vectors, one per row; a
 # response or label row blank in every column is left out.
 .tab_head <- function(spec, cols, found, tidies) {
-  kinds <- if ("head" %in% names(spec)) as.character(unlist(spec$head)) else c("number", "response")
-  bad <- setdiff(kinds, .tab_head_kinds)
-  if (length(bad)) stop("head: '", bad[1], "' is not one of 'number', 'response', 'label', 'spanner'", call. = FALSE)
-  if (anyDuplicated(kinds)) stop("head: '", kinds[anyDuplicated(kinds)], "' appears twice", call. = FALSE)
+  items <- .tab_head_items(spec)
   labels <- spec$response_labels %||% list()
   cells <- list(
     number = sprintf("(%d)", seq_along(cols)),
@@ -544,9 +595,11 @@ render_table <- function(spec, output = "default", records = NULL, base_dir = NU
     label = vapply(seq_along(cols), function(i)
       as.character(cols[[i]]$header %||% attr(found[[i]], "member")$label %||% found[[i]]$meta$title %||% ""), "")
   )
-  kinds <- setdiff(kinds, "spanner")  # column groups: .tab_spans()
-  out <- lapply(kinds, function(k) cells[[k]])
-  Filter(Negate(is.null), Map(function(k, x) if (k != "number" && !any(nzchar(x))) NULL else x, kinds, out))
+  items <- Filter(function(k) !identical(k, "spanner"), items)  # column groups: .tab_spans()
+  out <- lapply(items, function(k) if (is.list(k)) .tab_row_cells(spec, k$row, tidies) else cells[[k]])
+  keep <- vapply(seq_along(items), function(j)
+    is.list(items[[j]]) || identical(items[[j]], "number") || any(nzchar(out[[j]])), TRUE)
+  out[keep]
 }
 
 .tab_stat_labels <- c(nobs = "N", r2 = "R\u00b2", adj_r2 = "Adj. R\u00b2", r2_within = "Within R\u00b2",

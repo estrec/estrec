@@ -321,6 +321,7 @@ details.raw pre { font: 12px/1.45 var(--font-mono); background: var(--bg); paddi
             <div class="addrow">
               <select id="line-add" aria-label="Line to add">
                 <option value="estimate" id="line-add-estimate">Estimate, with stars: -3.206***</option>
+                <option value="{estimate}" id="line-add-estimate-plain">Estimate, without stars: -3.206</option>
                 <option value="({std_error})">Standard error: (0.754)</option>
                 <option value="[{p_value}]">p-value: [0.012]</option>
                 <option value="({statistic})">t / z statistic: (-4.25)</option>
@@ -1306,9 +1307,15 @@ function renderLines() {
   box.replaceChildren();
   const arr = lineList();
   const est = blkView().estimate !== false;
+  // one estimate at a time: with stars (the estimate row) or without (a {estimate} line first);
+  // choosing the other swaps them
+  const plain = arr.includes("{estimate}");
   $("line-add-estimate").hidden = est;
   $("line-add-estimate").disabled = est;
-  if ($("line-add").value === "estimate" && est) $("line-add").selectedIndex = 1;
+  $("line-add-estimate-plain").hidden = plain;
+  $("line-add-estimate-plain").disabled = plain;
+  const sel = $("line-add").selectedOptions[0];
+  if (!sel || sel.disabled) $("line-add").selectedIndex = [...$("line-add").options].findIndex((o) => !o.disabled);
   if (est) {
     // the estimate is the first line of each term; it can go, leaving the lines alone
     const drop = el("button", { class: "btn icon", type: "button", "aria-label": "Remove the estimate", text: "\u00d7", disabled: !arr.length,
@@ -1651,7 +1658,20 @@ for (const id of ["opt-stars", "opt-pstyle", "opt-sig"]) $(id).addEventListener(
 $("line-add-btn").addEventListener("click", () => {
   const arr = lineList();
   const v = $("line-add").value;
-  if (v === "estimate") { const b = blk(); if (b === state.spec) delete b.estimate; else b.estimate = true; update(); return; }
+  if (v === "estimate") {
+    const b = blk();
+    if (b === state.spec) delete b.estimate; else b.estimate = true;
+    if (arr.includes("{estimate}")) setLines(arr.filter((x) => x !== "{estimate}"));
+    update();
+    return;
+  }
+  if (v === "{estimate}") {
+    // the estimate without stars: a {estimate} line in place of the estimate row (spec 5)
+    setLines(["{estimate}", ...arr.filter((x) => x !== "{estimate}")]);
+    blk().estimate = false;
+    update();
+    return;
+  }
   arr.push(v === "sparkline" ? { sparkline: { color: E.SPARK_COLOR, scale: "column" } } : v);
   setLines(arr);
   update();

@@ -332,8 +332,21 @@ details.raw pre { font: 12px/1.45 var(--font-mono); background: var(--bg); paddi
               </select>
               <button class="btn small" id="line-add-btn" type="button">Add line</button>
             </div>
+            <div id="stars-opts">
+              <div class="row2">
+                <label class="stack" title="The p-value cut-offs for one, two and three stars, for the whole table. None shows no stars anywhere">Stars
+                  <select id="opt-stars">
+                    <option value="0.1,0.05,0.01">0.1 / 0.05 / 0.01</option>
+                    <option value="0.05,0.01,0.001">0.05 / 0.01 / 0.001</option>
+                    <option value="">None</option>
+                  </select>
+                </label>
+                <label class="stack" title="The p-value the stars use: the coefficients' own, or another the records hold (adjusted for multiple testing, from resampling, or a test about each term)">Stars from<select id="opt-sig"></select></label>
+              </div>
+              <label class="inline"><input type="checkbox" id="opt-sig-cols"> Stars from: different for each column (set under Columns)</label>
+            </div>
             <details class="more" id="more-lines">
-              <summary>More: p-value format, stars from</summary>
+              <summary>More: p-value format</summary>
               <div class="more-body">
                 <p class="hint-line">Edit a line to change its format, using <code>{std_error}</code>, <code>{p_value}</code>, <code>{statistic}</code>, <code>{conf_low}</code>, <code>{conf_high}</code> or <code>{estimate}</code>.</p>
                 <div class="row2">
@@ -345,8 +358,6 @@ details.raw pre { font: 12px/1.45 var(--font-mono); background: var(--bg); paddi
                     </select>
                   </label>
                 </div>
-                <label class="stack" title="The p-value the stars use: the coefficients' own, or another the records hold (adjusted for multiple testing, from resampling, or a test about each term)">Stars from<select id="opt-sig"></select></label>
-                <label class="inline"><input type="checkbox" id="opt-sig-cols"> Different for each column (set under Columns)</label>
               </div>
             </details>
           </fieldset>
@@ -371,14 +382,8 @@ details.raw pre { font: 12px/1.45 var(--font-mono); background: var(--bg); paddi
             <legend>Title and notes</legend>
             <label class="stack">Title<input type="text" id="opt-title" placeholder="Table 2: ..."></label>
             <div class="row2">
-              <label class="stack">Stars
-                <select id="opt-stars">
-                  <option value="0.1,0.05,0.01">0.1 / 0.05 / 0.01</option>
-                  <option value="0.05,0.01,0.001">0.05 / 0.01 / 0.001</option>
-                  <option value="">None</option>
-                </select>
-              </label>
               <label class="stack">Decimals<input type="number" id="opt-digits" min="0" max="8" value="3"></label>
+              <span></span>
             </div>
             <label class="stack">Notes (one per line)<textarea id="opt-notes" rows="2"></textarea></label>
           </fieldset>
@@ -1455,13 +1460,13 @@ async function renderTable({ keepControls = false } = {}) {
     const b = blk(), named = b === state.spec ? ((state.spec.panels || []).length ? "whole table" : "") : b.label || `panel ${state.edit + 1}`;
     for (const id of ["lg-lines", "lg-columns", "lg-terms", "lg-stats"]) $(id).textContent = $(id).dataset.base + (named ? ` \u2014 ${named}` : "");
     const onPanel = b !== state.spec;
-    for (const id of ["fs-table", "more-columns", "more-lines", "more-stats"]) $(id).hidden = onPanel;
+    for (const id of ["fs-table", "stars-opts", "more-columns", "more-lines", "more-stats"]) $(id).hidden = onPanel;
     $("panel-only").hidden = !onPanel;
     // a fold opens by itself when something in it is in use (it never closes by itself)
     const s = state.spec, f = s.format || {};
     const used = {
       "more-columns": !!(s.head || s.response_labels || (s.spanners || []).length),
-      "more-lines": f.p_digits !== undefined || !!f.p_style || (s.significance !== undefined && s.significance !== null) || sigPerColumn(),
+      "more-lines": f.p_digits !== undefined || !!f.p_style,
       "more-stats": !!f.fe_yes,
     };
     for (const [id, on] of Object.entries(used)) if (on) $(id).open = true;

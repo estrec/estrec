@@ -49,6 +49,22 @@ Schemas are served at `https://estrec.org/schema/`.
                           "ssc": {"convention": "R lm"}, "default": true}]}}
 ```
 
+## From pyfixest
+
+```python
+import pyfixest as pf
+import estrec as ef
+
+fit = pf.feols("y ~ x1 + x2 | firm + year", data, vcov={"CRV1": "firm"})
+ef.write(ef.from_pyfixest(fit, data), "fit.estrec.json")
+
+fits = pf.feols("y ~ csw(x1, x2) | firm + year", data, vcov={"CRV1": "firm"})
+recs = ef.from_pyfixest(fits, data)         # a multiple estimation: {model name: record}
+```
+
+`data` is the frame you fitted on (for the missing-value and singleton counts). OLS `feols`
+fits, with or without fixed effects; pyfixest isn't a dependency of estrec.
+
 ## The validator
 
 ```bash

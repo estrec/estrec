@@ -125,11 +125,8 @@ def pyfixest_records(panel, tmp_path_factory) -> dict:
     import pandas as pd
     import pyfixest as pf
 
-    sys.path.insert(0, str(CONVERTERS / "pyfixest"))
-    try:
-        from estimation_pyfixest import to_record
-    finally:
-        sys.path.pop(0)
+    from estrec.pyfixest import to_record
+
     out = tmp_path_factory.mktemp("pyfixest")
     d = pd.read_csv(panel)
     recs = {}
@@ -239,11 +236,8 @@ def test_pyfixest_multiway_cluster_counts_and_fe_names(panel):
     import pandas as pd
     import pyfixest as pf
 
-    sys.path.insert(0, str(CONVERTERS / "pyfixest"))
-    try:
-        from estimation_pyfixest import to_record
-    finally:
-        sys.path.pop(0)
+    from estrec.pyfixest import to_record
+
     d = pd.read_csv(panel)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -342,11 +336,8 @@ def test_pyfixest_converter_levels(panel, tmp_path, level):
     import pandas as pd
     import pyfixest as pf
 
-    sys.path.insert(0, str(CONVERTERS / "pyfixest"))
-    try:
-        from estimation_pyfixest import to_record
-    finally:
-        sys.path.pop(0)
+    from estrec.pyfixest import to_record
+
     d = pd.read_csv(panel)
     (fml, vcov, weights), _, _ = SPECS["twofe_crv"]
     with warnings.catch_warnings():
@@ -360,7 +351,7 @@ def test_pyfixest_converter_levels(panel, tmp_path, level):
         assert [s["name"] for s in out["provenance"]["software"]] == [
             "pyfixest",
             "python",
-            "estimation_pyfixest",
+            "estrec",
         ]
         assert out["provenance"]["data"][0]["name"] == "synthetic panel"
         assert out["specification"]["program"] == {"path": "code/main.py"}
@@ -413,3 +404,44 @@ def test_reghdfe_rejects_a_bad_level(panel, tmp_path):
     (tmp_path / "bad.do").write_text("\n".join(lines) + "\n")
     subprocess.run([stata, "-b", "do", "bad.do"], cwd=tmp_path, check=False, capture_output=True, text=True)
     assert "rc=198" in (tmp_path / "bad.log").read_text()
+
+
+def test_from_pyfixest_single_multi_and_collection(panel, tmp_path):
+    """ef.from_pyfixest: one fit gives a record, a multiple estimation a dict of them, which
+    make a collection; the old converter path still imports."""
+    if importlib.util.find_spec("pyfixest") is None:
+        pytest.skip("pyfixest not installed")
+    import warnings
+
+    import pandas as pd
+    import pyfixest as pf
+
+    d = pd.read_csv(panel)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        one = pf.feols("y ~ x1 | f1 + f2", d, vcov={"CRV1": "f1"})
+        many = pf.feols("y ~ csw(x1, x2) | f1 + f2", d, vcov={"CRV1": "f1"})
+        rec = ef.from_pyfixest(one, d)
+        recs = ef.from_pyfixest(many, d)
+    assert rec["meta"]["producer"] == {"name": "estrec", "version": ef.__version__}
+    assert isinstance(recs, dict) and len(recs) == 2
+    assert [[p["term"] for p in r["parameters"]] for r in recs.values()] == [["x1"], ["x1", "x2"]]
+    ef.write(rec, tmp_path / "one.estrec.json")
+    assert not [i for i in ef.validate(ef.read(tmp_path / "one.estrec.json")) if i.level == "error"]
+
+    prepared = {name: ef.prepare(r) for name, r in recs.items()}
+    coll = ef.new_collection(
+        prepared, kind="paper", locators=["Table 1, col. 1", "Table 1, col. 2"], title="Table 1"
+    )
+    ef.write_collection(coll, tmp_path / "table1.estrec-collection.json")
+    back = ef.read_collection(tmp_path / "table1.estrec-collection.json")
+    issues = ef.validate_collection(back, base_dir=tmp_path)
+    assert not [i for i in issues if i.level == "error"], issues
+    assert [m["label"] for m in back["members"]] == list(recs)
+
+    sys.path.insert(0, str(CONVERTERS / "pyfixest"))
+    try:
+        from estimation_pyfixest import to_record
+    finally:
+        sys.path.pop(0)
+    assert to_record is ef.pyfixest.to_record

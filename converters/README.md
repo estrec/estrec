@@ -7,7 +7,7 @@ the rest of the code here: copy and adapt freely.
 
 | Tool | File | Tested with |
 |---|---|---|
-| pyfixest (Python) | [`pyfixest/estimation_pyfixest.py`](pyfixest/estimation_pyfixest.py) | pyfixest 0.60.0 |
+| pyfixest (Python) | in the package: [`src/estrec/pyfixest.py`](../src/estrec/pyfixest.py), `estrec.from_pyfixest` (the file here re-exports it) | pyfixest 0.60.0, 0.70.0 |
 | fixest (R) | [`fixest/estimation_fixest.R`](fixest/estimation_fixest.R) | fixest 0.14.2, jsonlite 2.0.0, R 4.6.0 |
 | reghdfe (Stata) | [`reghdfe/estimation_write.ado`](reghdfe/estimation_write.ado) | reghdfe 6.13.1, ftools 2.50.0, Stata 18 MP |
 
@@ -20,11 +20,10 @@ singletons, R², the t-test df, coefficients and standard errors.
 
 ```python
 import pyfixest as pf
-from estimation_pyfixest import to_record
 import estrec as ef
 
 fit = pf.feols("y ~ x1 + x2 | firm + year", data, vcov={"CRV1": "firm"})
-ef.write(to_record(fit, data), "fit.estrec.json")  # write adds the core digest
+ef.write(ef.from_pyfixest(fit, data), "fit.estrec.json")  # write adds the core digest
 ```
 
 ```r

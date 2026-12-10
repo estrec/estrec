@@ -101,6 +101,7 @@ __all__ = [
     "count_elements",
     "decode_nonfinite",
     "fields_above",
+    "from_pyfixest",
     "glance",
     "glance_table",
     "identifying_paths",
@@ -139,3 +140,11 @@ __all__ = [
     "write",
     "write_collection",
 ]
+
+
+def from_pyfixest(fit, data, **kwargs):
+    """The estrec record for a pyfixest fit (a dict of records for a multiple estimation).
+    See `estrec.pyfixest`; needs pyfixest, which estrec does not install."""
+    from .pyfixest import from_pyfixest as _from_pyfixest
+
+    return _from_pyfixest(fit, data, **kwargs)

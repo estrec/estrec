@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Python: `estrec.from_pyfixest(fit, data)` writes pyfixest `feols` fits (OLS, with or without
+  fixed effects): the pyfixest converter moved into the package as `estrec.pyfixest`, so there
+  is no script to download. A multiple estimation (`csw()`, `sw()`, several responses, `split=`)
+  gives a dict of records keyed by pyfixest's model names, ready for `new_collection`. Records
+  name estrec as their writer (was `estimation_pyfixest`). pyfixest stays optional: the module
+  is imported only when called. `converters/pyfixest/estimation_pyfixest.py` now re-exports it.
 - R: `add_digest()` and `check_digest()`, as in the Python package: reseal a record built or
   changed by hand (e.g. a mediation record made from a regression's record) so validators
   don't warn that `meta.core_digest` doesn't match, and check whether one matches.

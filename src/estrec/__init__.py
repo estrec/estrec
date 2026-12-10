@@ -86,8 +86,10 @@ __all__ = [
     "SCHEMA",
     "WARN_BYTES",
     "WARN_ELEMENTS",
+    "Collection",
     "EstimationError",
     "Issue",
+    "Record",
     "Schemas",
     "__version__",
     "add_digest",
@@ -141,7 +143,32 @@ __all__ = [
     "write_collection",
 ]
 
+# Records and collections the public functions return print as a summary (estrec.display);
+# they are dicts, so nothing else about them changes
+from .display import Collection, Record, as_any, returning
 
+for _name in (
+    "new_record",
+    "prepare",
+    "read",
+    "loads",
+    "write",
+    "redact",
+    "reduce",
+    "add_digest",
+    "add_test",
+    "new_collection",
+    "read_collection",
+    "loads_collection",
+    "write_collection",
+    "redact_collection",
+    "reduce_collection",
+):
+    globals()[_name] = returning(as_any)(globals()[_name])
+del _name
+
+
+@returning(as_any)
 def from_pyfixest(fit, data, **kwargs):
     """The estrec record for a pyfixest fit (a dict of records for a multiple estimation).
     See `estrec.pyfixest`; needs pyfixest, which estrec does not install."""

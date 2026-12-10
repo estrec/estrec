@@ -131,3 +131,31 @@ def test_show_uses_the_table_star_cuts():
     assert [sh._stars(p) for p in (0.2, 0.07, 0.03, 0.005, None)] == ["", "*", "**", "***", ""]
     text = sh.show_table([("a", rec(1))])
     assert "* p < 0.1, ** p < 0.05, *** p < 0.01" in text.splitlines()
+
+
+def test_records_and_collections_print_as_summaries(tmp_path):
+    """What the public functions return prints as `estrec show` does, not as JSON, and is
+    still a dict: JSON, writing and indexing are unchanged."""
+    import json
+
+    r = ef.read(EXAMPLES / "dfeols-linear-fe.estrec.json")
+    assert isinstance(r, ef.Record) and isinstance(r, dict)
+    assert repr(r) == sh.show_record(r) == str(r)
+    assert not repr(r).lstrip().startswith("{")
+    assert json.loads(json.dumps(r)) == json.loads(r.json())
+
+    a = ef.prepare(ef.new_record([{"term": "x", "estimate": 1.0, "std_error": 0.5}], metrics={"nobs": 10}))
+    b = ef.prepare(ef.new_record([{"term": "x", "estimate": 2.0, "std_error": 0.5}], metrics={"nobs": 20}))
+    coll = ef.new_collection({"first": a, "second": b}, kind="batch", title="Two fits")
+    assert isinstance(coll, ef.Collection)
+    text = repr(coll)
+    assert text.startswith("estrec collection: Two fits") and "2 members" in text
+    assert "first" in text and "second" in text and "(0.500)" in text
+    written = ef.write_collection(coll, tmp_path / "c.estrec-collection.json")
+    assert isinstance(written, ef.Collection)
+    back = ef.read_collection(tmp_path / "c.estrec-collection.json")
+    assert isinstance(back, ef.Collection) and back["members"][0]["label"] == "first"
+    assert isinstance(ef.write(a, tmp_path / "a.estrec.json"), ef.Record)
+
+    # printing never fails: a dict too odd to summarize prints as a dict
+    assert repr(ef.Record({"meta": 5})) == "{'meta': 5}"

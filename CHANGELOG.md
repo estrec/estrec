@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Python: records and collections print as a summary instead of their JSON. The public
+  functions (`new_record`, `read`, `write`, `prepare`, `from_pyfixest`, `new_collection`,
+  `read_collection`, `write_collection`, ...) return `estrec.Record` and `estrec.Collection`,
+  `dict` subclasses whose repr is the `estrec show` view: a record's detail view; a collection's
+  kind, member count and a side-by-side table of its members. In a REPL, IPython or Jupyter,
+  evaluating one shows that. They are still dicts (JSON, indexing, writing unchanged);
+  `rec.json()` or `dict(rec)` gives the JSON. `Record(d)` wraps a dict built by hand.
 - Python: `estrec.from_pyfixest(fit, data)` writes pyfixest `feols` fits (OLS, with or without
   fixed effects): the pyfixest converter moved into the package as `estrec.pyfixest`, so there
   is no script to download. A multiple estimation (`csw()`, `sw()`, several responses, `split=`)

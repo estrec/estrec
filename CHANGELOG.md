@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Stata 0.2.0: collections. `estrec collect NAME` after each model holds its record in
+  memory (the same record `estrec write` makes; same options, plus `locator()`), and
+  `estrec write collection using FILE` writes them all as one `estrec-collection/0.1` file,
+  followed by any record files in `records()` (patterns allowed, from any software). A name
+  collected again replaces its record, so a do-file can be rerun. Options for a paper:
+  `paper()`, `doi()`, `kind()`, `title()`.
+- Viewer: the **Stars** cut-offs and **Stars from** sit under **Under each estimate**, beside
+  the estimate lines, instead of in Title and notes and its More fold.
 - Tables: a heading row `{"row": "<label>"}` names, per column, the term it shows on that
   estimate row: over a row of several `terms` ("Treatment" for `treat_a`, `treat_b`, ...), it
   says which variable each column used (spec/table.md 3.1). Python, the viewer and R; the

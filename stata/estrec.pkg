@@ -11,8 +11,11 @@ d logit, logistic, probit, poisson, nbreg, glm, ppmlhdfe, clogit, stcox, streg,
 d mixed, me* (melogit, mepoisson, ...), and the svy:, bootstrap: and mi estimate:
 d prefixes. Other e-class commands get a core record with no profile claims.
 d
+d estrec collect keeps each model's record in memory under a name; estrec write
+d collection then writes them all as one collection file (a paper's table, a batch).
+d
 d Requires: Stata 16 or newer
-d Distribution-Date: 20261107
+d Distribution-Date: 20261215
 d License: MIT
 d Author: the estrec contributors
 d Support: https://github.com/estrec/estrec/issues

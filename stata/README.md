@@ -12,6 +12,27 @@ estrec write using "price.estrec.json", replace
 
 Or, from a clone: `net install estrec, from("path/to/estrec/stata") replace`.
 
+## Collections
+
+To keep several models in one file (a table's columns, a batch of runs), run `estrec collect`
+with a name after each model instead of `estrec write`, then write them all at once:
+
+```stata
+regress price mpg, vce(cluster rep78)
+estrec collect baseline, locator("Table 2, col. (1)")
+regress price mpg weight, vce(cluster rep78)
+estrec collect controls, locator("Table 2, col. (2)")
+estrec write collection using "table2.estrec-collection.json", paper("Prices and mileage") replace
+```
+
+`estrec collect` builds the same record as `estrec write` (same options) and holds it in
+memory; collecting a name again replaces it, so a do-file can be rerun. `estrec collect` alone
+lists what's held, `estrec collect, clear` drops it. `estrec write collection` writes the
+records held, then any record files in `records()` (patterns allowed, from any software), and
+drops what it held. Options: `records()`, `labels()`, `locators()` (one per file), `kind()`
+(`paper` when there are locators or a citation, else `batch`), `paper()`, `doi()`, `title()`,
+`notes()`, `keep`, `replace`. See `help estrec`.
+
 | Command | Profiles claimed (level 4) | Notes |
 |---|---|---|
 | `regress` | inference | the model-based vcov is kept beside a robust or cluster one |

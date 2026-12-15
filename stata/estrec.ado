@@ -1,6 +1,8 @@
-*! version 0.1.0  estrec: Stata estimation results as estimation records
+*! version 0.2.0  estrec: Stata estimation results as estimation records
 *
 * estrec write using FILE [, replace level(#) noidentifying nodatasignature call() noestat]
+* estrec collect NAME [, locator(string) level(#) ...]     (then, once:)
+* estrec write collection using FILE [, records(files) kind() paper() doi() title() replace]
 *
 * Run it right after an estimation command. It reads e() and writes one record (JSON)
 * claiming the profiles the command fits:
@@ -33,6 +35,10 @@
 *   imputation(str)  after mi estimate: how the data were imputed (chained, mvn, monotone, ...),
 *                    which Stata doesn't keep (mi/0.1 expects it)
 *
+* estrec collect keeps each record in memory under a name instead of writing a file, and
+* estrec write collection writes those held (and any record files in records()) as one
+* collection file (estrec-collection/0.1, spec section 11). See _estrec_collect below.
+*
 * The record has no core digest (meta.core_digest is optional): computing it needs RFC 8785
 * canonical JSON. Add it with the reference tool: `estrec digest --write FILE`.
 
@@ -40,20 +46,30 @@ program define estrec
 	version 16
 	gettoken sub 0 : 0, parse(" ,")
 	if `"`sub'"' == "write" {
-		_estrec_write `0'
+		gettoken next rest : 0, parse(" ,")
+		if `"`next'"' == "collection" _estrec_wcoll `rest'
+		else _estrec_write `0'
+	}
+	else if `"`sub'"' == "collect" {
+		_estrec_collect `0'
 	}
 	else if `"`sub'"' == "" | `"`sub'"' == "version" {
-		di as txt "estrec 0.1.0"
+		di as txt "estrec 0.2.0"
 	}
 	else {
-		di as err `"estrec: unknown subcommand {bf:`sub'}; use {bf:estrec write using} {it:file}"'
+		di as err `"estrec: unknown subcommand {bf:`sub'}; use {bf:estrec write}, {bf:estrec collect} or {bf:estrec write collection}"'
 		exit 199
 	}
 end
 
 program define _estrec_write
 	version 16
-	syntax using/ [, REPLACE noIDENTifying noDATASIGnature CALL(string asis) LEVel(integer 4) noESTat IMPutation(string)]
+	syntax [using/] [, REPLACE noIDENTifying noDATASIGnature CALL(string asis) LEVel(integer 4) noESTat IMPutation(string) COLLECTLABel(string) COLLECTLOCator(string)]
+	* collectlabel() (from estrec collect) keeps the record in memory for estrec write collection
+	if `"`using'"' == "" & `"`collectlabel'"' == "" {
+		di as err "estrec write: using required"
+		exit 100
+	}
 	if `level' < 1 | `level' > 5 {
 		di as err "estrec write: level() must be 1 to 5"
 		exit 198
@@ -155,7 +171,25 @@ program define _estrec_write
 	}
 	local ver_cmd `ver_`vcmd''
 
-	* UTC time from the OS (Stata has none)
+	_estrec_utc write
+	local created `"`r(utc)'"'
+
+	local doestat = "`estat'" == ""
+	local ident = "`identifying'" == ""
+	local tis : char _dta[tis]
+	local iis : char _dta[iis]
+	mata: _er_write(`"`using'"', "`replace'" != "", `level')
+	if `"`collectlabel'"' != "" {
+		local what = cond("`_ec_replaced'" == "1", "replaced", "added")
+		di as txt `"`what' {bf:`collectlabel'} (`_ec_n' held); {bf:estrec write collection using} {it:file} writes them"'
+	}
+	else di as txt `"estimation record written to {browse "`using'"}"'
+end
+
+* UTC time from the OS (Stata has none), in r(utc)
+program define _estrec_utc, rclass
+	version 16
+	args sub
 	tempfile clock
 	if c(os) == "Windows" {
 		quietly shell powershell -NoProfile -Command "[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')" > "`clock'"
@@ -172,16 +206,130 @@ program define _estrec_write
 	}
 	local created = trim(`"`created'"')
 	if !ustrregexm(`"`created'"', "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$") {
-		di as err "estrec write: couldn't read the UTC time from the operating system"
+		di as err "estrec `sub': couldn't read the UTC time from the operating system"
 		exit 198
 	}
+	return local utc `"`created'"'
+end
 
-	local doestat = "`estat'" == ""
-	local ident = "`identifying'" == ""
-	local tis : char _dta[tis]
-	local iis : char _dta[iis]
-	mata: _er_write(`"`using'"', "`replace'" != "", `level')
-	di as txt `"estimation record written to {browse "`using'"}"'
+* estrec collect NAME [, locator(string) and estrec write's options]
+* estrec collect [, clear]
+*
+* Keeps the current results' record in memory under NAME (a NAME already held is replaced,
+* so a do-file can be rerun); estrec write collection writes them all as one file. With no
+* NAME it lists what is held; clear drops it.
+program define _estrec_collect
+	version 16
+	syntax [anything(name=label id="name")] [, LOCator(string) CLEAR noIDENTifying noDATASIGnature CALL(passthru) LEVel(passthru) noESTat IMPutation(passthru)]
+	if "`clear'" != "" {
+		mata: _ec_clear()
+		di as txt "estrec collect: nothing held"
+		exit
+	}
+	if `"`label'"' == "" {
+		mata: _ec_list()
+		exit
+	}
+	gettoken name rest : label
+	if `"`rest'"' != "" {
+		di as err `"estrec collect: one name, in quotes if it has spaces: estrec collect "`label'""'
+		exit 198
+	}
+	_estrec_write, collectlabel(`"`name'"') collectlocator(`"`locator'"') `identifying' `datasignature' `call' `level' `estat' `imputation'
+end
+
+* estrec write collection using FILE [, records(files) labels() locators() kind() title()
+*   notes() paper() doi() citetype() keep replace]
+*
+* Writes a collection (estrec-collection/0.1, spec section 11): the records held by estrec
+* collect, in the order collected, then any record files in records() (written by estrec write
+* or any other tool), each copied whole and unchanged. records() takes file names, quoted when
+* they hold spaces, and patterns (t2_*.estrec.json), which expand in sorted order; labels()
+* and locators() go with those files, one each. The records held are dropped once written,
+* unless keep.
+program define _estrec_wcoll
+	version 16
+	syntax using/ [, RECords(string asis) KINd(string) LABels(string asis) LOCators(string asis) ///
+		TItle(string) NOTEs(string) PAPer(string) DOI(string) CITEtype(string) KEEP REPLACE]
+
+	* The record files, patterns expanded
+	local n 0
+	foreach f of local records {
+		if strpos(`"`f'"', "*") | strpos(`"`f'"', "?") {
+			if !ustrregexm(`"`f'"', "^(.*[/\\])?([^/\\]*)$") {
+				di as err `"estrec write collection: can't read the pattern `f'"'
+				exit 198
+			}
+			local d = ustrregexs(1)
+			local pat = ustrregexs(2)
+			local dd = cond(`"`d'"' == "", ".", `"`d'"')
+			local found : dir `"`dd'"' files `"`pat'"', respectcase
+			local found : list sort found
+			if `"`found'"' == "" {
+				di as err `"estrec write collection: no file matches `f'"'
+				exit 601
+			}
+			foreach g of local found {
+				local ++n
+				local _ec_f`n' `"`d'`g'"'
+			}
+		}
+		else {
+			local ++n
+			local _ec_f`n' `"`f'"'
+		}
+	}
+	mata: st_local("_ec_m", strofreal(_ec_count())); st_local("_ec_mloc", strofreal(_ec_anyloc()))
+	if `n' + `_ec_m' == 0 {
+		di as err "estrec write collection: nothing to write; run {bf:estrec collect} {it:name} after each model, or give records()"
+		exit 198
+	}
+	forvalues i = 1/`n' {
+		confirm file `"`_ec_f`i''"'
+	}
+
+	* Labels (default: the file name without .estrec.json) and locators, one per record
+	local nl 0
+	foreach t of local labels {
+		local ++nl
+		local _ec_l`nl' `"`t'"'
+	}
+	local nc 0
+	foreach t of local locators {
+		local ++nc
+		local _ec_c`nc' `"`t'"'
+	}
+	if `nl' & `nl' != `n' {
+		di as err `"estrec write collection: `nl' labels for `n' files in records(); give one per record ("" for none)"'
+		exit 198
+	}
+	if `nc' & `nc' != `n' {
+		di as err `"estrec write collection: `nc' locators for `n' files in records(); give one per record ("" for none)"'
+		exit 198
+	}
+	forvalues i = 1/`n' {
+		if !`nl' {
+			local b = ustrregexra(`"`_ec_f`i''"', "^.*[/\\]", "")
+			local _ec_l`i' = ustrregexra(`"`b'"', "(\.estrec)?\.json$", "")
+		}
+	}
+
+	* The kind: paper when anything says where the results appear, else batch
+	if "`kind'" == "" local kind = cond(`nc' | `_ec_mloc' | `"`paper'`doi'"' != "", "paper", "batch")
+	if !inlist("`kind'", "paper", "session", "replication", "batch", "other") {
+		di as err "estrec write collection: kind() must be paper, replication, batch or other"
+		exit 198
+	}
+	if "`kind'" == "session" {
+		di as err "estrec write collection: a session collection needs a session and its events, which estrec doesn't write; use kind(batch)"
+		exit 198
+	}
+	if "`citetype'" == "" local citetype article-journal
+
+	_estrec_utc "write collection"
+	local created `"`r(utc)'"'
+	mata: _er_collect(`"`using'"', "`replace'" != "", `n', "`keep'" != "")
+	di as txt `"collection of `=`n' + `_ec_m'' records written to {browse "`using'"}"'
 end
 
 
@@ -464,7 +612,7 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 	svy = prefix == "svy"
 	bs = prefix == "bootstrap"
 	mi = prefix == "mi"
-	wver = "0.1.0"
+	wver = "0.2.0"
 	ver_cmd = st_local("ver_cmd")
 	ident = strtoreal(st_local("ident"))
 	doestat = strtoreal(st_local("doestat")) & prefix == ""
@@ -945,6 +1093,10 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 		(lv >= 4 ? " " + _ej_s("provenance") + ": " + _or(prov, lv) + "," + nl : "") +
 		" " + _ej_s("history") + ": [" + _ej_o(histk, histv) + "]" + nl + "}" + nl
 
+	if (st_local("collectlabel") != "") {
+		_ec_add(st_local("collectlabel"), st_local("collectlocator"), rec)
+		return
+	}
 	if (fileexists(fn)) {
 		if (!replace) {
 			errprintf("file %s already exists; use replace\n", fn)
@@ -1660,4 +1812,237 @@ string scalar _er_uuid()
 	return(s)
 }
 
+// ---- Collections (estrec collect) ----------------------------------------------------
+
+// The file's text, without a UTF-8 byte-order mark or surrounding white space
+string scalar _ec_readall(string scalar fn)
+{
+	real scalar fh
+	string scalar s, c
+	fh = fopen(fn, "r")
+	s = ""
+	while ((c = fread(fh, 1048576)) != J(0, 0, "")) s = s + c
+	fclose(fh)
+	if (substr(s, 1, 3) == char((239, 187, 191))) s = substr(s, 4, .)
+	return(strtrim(s))
+}
+
+// A record's top-level "schema" and its meta.id and meta.created, read by walking the JSON
+// (strings, nesting) until meta has closed. Returns (schema, id, created); "" where absent.
+string rowvector _ec_head(string scalar s)
+{
+	real scalar i, j, n, depth, inmeta, metadone
+	string scalar ch, str, key, schema, id, created
+	n = strlen(s)
+	depth = 0
+	inmeta = 0
+	metadone = 0
+	key = schema = id = created = ""
+	i = 1
+	while (i <= n) {
+		ch = substr(s, i, 1)
+		if (ch == `"""') {
+			j = i + 1
+			while (j <= n) {
+				ch = substr(s, j, 1)
+				if (ch == "\") j = j + 2
+				else if (ch == `"""') break
+				else j++
+			}
+			str = substr(s, i + 1, j - i - 1)
+			i = j + 1
+			while (i <= n & anyof((" ", char(9), char(10), char(13)), substr(s, i, 1))) i++
+			if (substr(s, i, 1) == ":") {
+				key = str
+				i++
+			}
+			else {
+				if (depth == 1 & key == "schema") schema = str
+				else if (depth == 2 & inmeta & key == "id") id = str
+				else if (depth == 2 & inmeta & key == "created") created = str
+			}
+			if (metadone & schema != "") break
+			continue
+		}
+		if (ch == "{" | ch == "[") {
+			if (ch == "{" & depth == 1 & key == "meta") inmeta = 1
+			depth++
+		}
+		else if (ch == "}" | ch == "]") {
+			if (depth == 2 & inmeta) {
+				inmeta = 0
+				metadone = 1
+				if (schema != "") break
+			}
+			depth--
+		}
+		i++
+	}
+	return((schema, id, created))
+}
+
+// The records estrec collect holds, as Mata externals: records, labels, locators
+pointer() scalar _ec_ext(string scalar name)
+{
+	pointer() scalar p
+	if ((p = findexternal(name)) == NULL) {
+		p = crexternal(name)
+		*p = J(1, 0, "")
+	}
+	return(p)
+}
+
+void _ec_add(string scalar lab, string scalar loc, string scalar rec)
+{
+	pointer() scalar R, L, C
+	real scalar i
+	R = _ec_ext("_estrec_cr")
+	L = _ec_ext("_estrec_cl")
+	C = _ec_ext("_estrec_cc")
+	st_local("_ec_replaced", "0")
+	for (i = 1; i <= length(*L); i++) {
+		if ((*L)[i] == lab) {
+			(*R)[i] = strtrim(rec)
+			(*C)[i] = loc
+			st_local("_ec_replaced", "1")
+			st_local("_ec_n", strofreal(length(*L)))
+			return
+		}
+	}
+	*R = (*R, strtrim(rec))
+	*L = (*L, lab)
+	*C = (*C, loc)
+	st_local("_ec_n", strofreal(length(*L)))
+}
+
+real scalar _ec_count()
+{
+	return(length(*_ec_ext("_estrec_cl")))
+}
+
+real scalar _ec_anyloc()
+{
+	string rowvector c
+	c = *_ec_ext("_estrec_cc")
+	return(sum(c :!= "") > 0)
+}
+
+void _ec_clear()
+{
+	pointer() scalar p
+	p = _ec_ext("_estrec_cr")
+	*p = J(1, 0, "")
+	p = _ec_ext("_estrec_cl")
+	*p = J(1, 0, "")
+	p = _ec_ext("_estrec_cc")
+	*p = J(1, 0, "")
+}
+
+void _ec_list()
+{
+	string rowvector L, C
+	real scalar i
+	L = *_ec_ext("_estrec_cl")
+	C = *_ec_ext("_estrec_cc")
+	if (!length(L)) {
+		printf("{txt}estrec collect: no records held; run {bf:estrec collect} {it:name} after a model\n")
+		return
+	}
+	printf("{txt}records held for {bf:estrec write collection}:\n")
+	for (i = 1; i <= length(L); i++) {
+		printf("{txt}  %g. {res}%s{txt}%s\n", i, L[i], C[i] != "" ? "  (" + C[i] + ")" : "")
+	}
+}
+
+void _er_collect(string scalar fn, real scalar replace, real scalar n, real scalar keep)
+{
+	string scalar kind, created, title, notes, paper, doi, citetype, txt, lab, loc, nl, out, wver, mem
+	string rowvector h, ids, members, mk, mv, metak, metav, sections, txts, labs, locs, srcs
+	real scalar i, k, m
+	wver = "0.2.0"
+	nl = char(10)
+	kind = st_local("kind")
+	created = st_local("created")
+	title = st_local("title")
+	notes = st_local("notes")
+	paper = st_local("paper")
+	doi = st_local("doi")
+	citetype = st_local("citetype")
+	// the records held, then the files
+	txts = *_ec_ext("_estrec_cr")
+	labs = *_ec_ext("_estrec_cl")
+	locs = *_ec_ext("_estrec_cc")
+	m = length(labs)
+	srcs = J(1, 0, "")
+	if (m) srcs = "the record held as " :+ labs
+	for (i = 1; i <= n; i++) {
+		mem = st_local("_ec_f" + strofreal(i))
+		txts = txts, _ec_readall(mem)
+		labs = labs, st_local("_ec_l" + strofreal(i))
+		locs = locs, st_local("_ec_c" + strofreal(i))
+		srcs = srcs, mem
+	}
+	ids = J(1, m + n, "")
+	members = J(1, m + n, "")
+	for (i = 1; i <= m + n; i++) {
+		txt = txts[i]
+		if (substr(txt, 1, 1) != "{") {
+			errprintf("estrec write collection: %s isn't a JSON record\n", srcs[i])
+			exit(610)
+		}
+		h = _ec_head(txt)
+		if (h[1] == "estrec-collection/0.1") {
+			errprintf("estrec write collection: %s is a collection; give the record files it was made from\n", srcs[i])
+			exit(610)
+		}
+		if (h[1] != "estrec/0.1") {
+			errprintf("estrec write collection: %s isn't an estrec/0.1 record (schema %s)\n", srcs[i], h[1] == "" ? "missing" : `"""' + h[1] + `"""')
+			exit(610)
+		}
+		if (h[2] == "") {
+			errprintf("estrec write collection: %s has no meta.id\n", srcs[i])
+			exit(610)
+		}
+		for (k = 1; k < i; k++) {
+			if (ids[k] == h[2]) {
+				errprintf("estrec write collection: %s and %s are the same record (meta.id %s)\n", srcs[k], srcs[i], h[2])
+				exit(498)
+			}
+		}
+		ids[i] = h[2]
+		lab = labs[i]
+		loc = locs[i]
+		mk = ("id", "created", "label", "locator")
+		mv = (_ej_s(h[2]), (h[3] != "" ? _ej_s(h[3]) : ""), (lab != "" ? _ej_s(lab) : ""),
+			(loc != "" ? _ej_o("label", _ej_s(loc)) : ""))
+		// the member's fields, then the record as it is
+		out = _ej_o(mk, mv)
+		members[i] = substr(out, 1, strlen(out) - 1) + ", " + _ej_s("record") + ": " + txt + "}"
+	}
+	metak = ("id", "created", "kind", "title", "notes", "producer")
+	metav = (_ej_s(_er_uuid()), _ej_s(created), _ej_s(kind), (title != "" ? _ej_s(title) : ""),
+		(notes != "" ? _ej_s(notes) : ""), _ej_o(("name", "version"), (_ej_s("estrec"), _ej_s(wver))))
+	sections = ("meta", "members")
+	out = "{" + nl + " " + _ej_s("schema") + ": " + _ej_s("estrec-collection/0.1") + "," + nl +
+		" " + _ej_s("meta") + ": " + _ej_o(metak, metav) + "," + nl
+	if (paper != "" | doi != "") {
+		out = out + " " + _ej_s("publication") + ": " + _ej_o("citation", _ej_o(("type", "title", "DOI"),
+			(_ej_s(citetype), (paper != "" ? _ej_s(paper) : ""), (doi != "" ? _ej_s(doi) : "")))) + "," + nl
+		sections = sections, "publication"
+	}
+	out = out + " " + _ej_s("members") + ": [" + nl + invtokens(members, "," + nl) + nl + " ]," + nl +
+		" " + _ej_s("history") + ": [" + _ej_o(("when", "by", "action", "sections"), (_ej_s(created),
+		_ej_o(("name", "version"), (_ej_s("estrec"), _ej_s(wver))), _ej_s("created"), _ej_sa(sections))) + "]" + nl + "}" + nl
+	if (fileexists(fn)) {
+		if (!replace) {
+			errprintf("file %s already exists; use replace\n", fn)
+			exit(602)
+		}
+		unlink(fn)
+	}
+	k = fopen(fn, "w")
+	fwrite(k, out)
+	fclose(k)
+	if (!keep) _ec_clear()
+}
 end

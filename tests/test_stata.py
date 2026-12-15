@@ -650,3 +650,81 @@ def test_mi(written, installed):
     assert post["specification"]["options"]["df_method"] == "rubin_1987"
     assert "method" not in post["specification"]["imputation"] and "messages" not in post["meta"]
     assert post["structures"]["vcov"][0]["type"] == "oim"
+
+
+# ---- Collections: estrec collect, estrec write collection ------------------------------
+
+
+def test_collect_in_memory_and_from_files(stata, tmp_path):
+    _run(
+        stata,
+        tmp_path,
+        """sysuse auto, clear
+regress price mpg, vce(cluster rep78)
+estrec write using "c1.estrec.json"
+regress price mpg weight, vce(cluster rep78)
+estrec write using "c2.estrec.json"
+regress price mpg, vce(cluster rep78)
+estrec collect baseline, locator("Table 2, col. (1)")
+regress price mpg weight, vce(cluster rep78)
+estrec collect "with weight", locator("Table 2, col. (2)") level(3)
+regress price mpg weight length, vce(cluster rep78)
+estrec collect baseline, locator("Table 2, col. (1)")
+estrec write collection using "paper.estrec-collection.json", paper("Prices") doi("10.1/x")
+estrec collect
+regress price mpg
+estrec collect a
+estrec write collection using "batch.estrec-collection.json", records(c*.estrec.json) labels("one" "two")
+estrec write collection using "files.estrec-collection.json", records(c2.estrec.json "c1.estrec.json")""",
+    )
+    paper = ef.read_collection(tmp_path / "paper.estrec-collection.json")
+    assert not [i for i in ef.validate_collection(paper) if i.level == "error"]
+    assert paper["meta"]["kind"] == "paper"
+    assert paper["publication"]["citation"] == {"type": "article-journal", "title": "Prices", "DOI": "10.1/x"}
+    m = paper["members"]
+    # a name collected again replaces the record it held, in its place
+    assert [x["label"] for x in m] == ["baseline", "with weight"]
+    assert [p["term"] for p in m[0]["record"]["parameters"]] == ["mpg", "weight", "length", "_cons"]
+    assert (
+        m[1]["locator"] == {"label": "Table 2, col. (2)"}
+        and m[1]["record"]["meta"]["disclosure"]["level"] == 3
+    )
+    assert all(x["id"] == x["record"]["meta"]["id"] for x in m)
+    # written records are dropped: the next collection holds only what came after
+    batch = ef.read_collection(tmp_path / "batch.estrec-collection.json")
+    assert batch["meta"]["kind"] == "batch"
+    assert [x["label"] for x in batch["members"]] == ["a", "one", "two"]
+    assert batch["members"][1]["record"] == ef.read(tmp_path / "c1.estrec.json")
+    files = ef.read_collection(tmp_path / "files.estrec-collection.json")
+    assert [x["label"] for x in files["members"]] == ["c2", "c1"]
+    assert not [i for i in ef.validate_collection(files) if i.level == "error"]
+
+
+@pytest.mark.parametrize(
+    "setup, call, rc",
+    [
+        ("", 'estrec write collection using "x.json"', 198),
+        ("regress price mpg\nestrec collect a", "estrec collect a b", 198),
+        ("regress price mpg\nestrec collect a", 'estrec write collection using "x.json", kind(session)', 198),
+        ("", 'estrec write collection using "x.json", records(nope*.json)', 601),
+        (
+            'regress price mpg\nestrec write using "r.json"',
+            'estrec write collection using "x.json", records(r.json r.json)',
+            498,
+        ),
+        (
+            'regress price mpg\nestrec write using "r.json"\nestrec write collection using "c.json", records(r.json)',
+            'estrec write collection using "x.json", records(c.json)',
+            610,
+        ),
+        (
+            'regress price mpg\nestrec write using "r.json"',
+            'estrec write collection using "x.json", records(r.json) labels(a b)',
+            198,
+        ),
+        ("estrec collect, clear", "estrec collect", 0),
+    ],
+)
+def test_collection_errors(stata, tmp_path, setup, call, rc):
+    log = _run(stata, tmp_path, f'sysuse auto, clear\n{setup}\ncapture noisily {call}\ndisplay "rc=" _rc')
+    assert f"rc={rc}" in log, log[-1500:]

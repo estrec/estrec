@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Site: a documentation page at estrec.org/docs/ (records and collections from each tool,
+  viewing, tables, checking and sharing, disclosure levels), linked first under Reference
+  with the record viewer. Tool tabs remember the tool picked across both pages.
 - Stata 0.2.0: collections. `estrec collect NAME` after each model holds its record in
   memory (the same record `estrec write` makes; same options, plus `locator()`), and
   `estrec write collection using FILE` writes them all as one `estrec-collection/0.1` file,

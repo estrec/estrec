@@ -31,7 +31,8 @@ standard errors, convergence, the software and environment, and the data's check
 | [`r/`](r/) | `estrec`, an R package that writes records from fitted models (fixest `feols` so far) | MIT |
 | [`viewer/`](viewer/), [`server/`](server/) | the record viewer, and estrec.org: the site and the Publish service (one Cloudflare Worker) | MIT |
 
-Schemas are served at `https://estrec.org/schema/`.
+Schemas are served at `https://estrec.org/schema/`. **How to use it** (each tool, collections,
+tables, sharing): [estrec.org/docs](https://estrec.org/docs/).
 
 ## A minimal record
 

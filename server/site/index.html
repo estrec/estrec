@@ -91,31 +91,6 @@ write_estimation(m, "fit.estrec.json"; data = df)</pre>
     your tool, say so on <a href="https://github.com/estrec/estrec/issues">GitHub</a>.</p>
   </section>
   </div>
-  <script>
-  (function () {
-    var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs [role=tab]'));
-    function show(tab, focus) {
-      tabs.forEach(function (t) {
-        var on = t === tab;
-        t.setAttribute('aria-selected', on ? 'true' : 'false');
-        t.tabIndex = on ? 0 : -1;
-        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
-      });
-      if (focus) tab.focus();
-      try { localStorage.setItem('estrec-tool', tab.id); } catch (e) {}
-    }
-    tabs.forEach(function (t, i) {
-      t.addEventListener('click', function () { show(t, false); });
-      t.addEventListener('keydown', function (e) {
-        var k = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-        if (k) { e.preventDefault(); show(tabs[(i + k + tabs.length) % tabs.length], true); }
-      });
-    });
-    var saved = null;
-    try { saved = document.getElementById(localStorage.getItem('estrec-tool')); } catch (e) {}
-    show(tabs.indexOf(saved) >= 0 ? saved : tabs[0], false);
-  })();
-  </script>
   </li>
   <li>
   <p><b>Look at them.</b> Open the <a href="/viewer/">record viewer</a> and drop in your
@@ -139,11 +114,17 @@ estrec show fit.estrec.json                     # one record in detail</pre>
   an unlisted link (below).</p>
   </li>
   </ol>
+  <p>More, including writing several models to one collection file: the
+  <a href="/docs/">documentation</a>.</p>
 
   <h2>Reference</h2>
-  <ul class="links">
+  <ul class="links main">
+    <li><a href="/docs/"><b>Documentation</b><span>How to write records and collections from
+      each tool, look at them, make tables, and check and share them.</span></a></li>
     <li><a href="/viewer/"><b>Record viewer</b><span>Open records and collections, build a
       regression table, export it or publish it. Files stay in your browser.</span></a></li>
+  </ul>
+  <ul class="links">
     <li><a href="https://github.com/estrec/estrec/blob/main/spec/estrec.md"><b>Specification</b><span>The
       core, profiles, collections and disclosure levels.</span></a></li>
     <li><a href="/schema/catalog.json"><b>Schemas</b><span>JSON Schema 2020-12, served at their
@@ -160,38 +141,8 @@ estrec show fit.estrec.json                     # one record in detail</pre>
   publish. Licence: CC0 by default, or CC BY or CC BY-SA.</p>
 
   <footer>estrec.org · <a href="https://github.com/estrec/estrec">github.com/estrec/estrec</a></footer>
-<script>
-// A Copy button on every code block: copies the block's text, then says so for 1.5 s
-(function () {
-  Array.prototype.forEach.call(document.querySelectorAll('main pre'), function (pre) {
-    var box = document.createElement('div');
-    box.className = 'code';
-    pre.parentNode.insertBefore(box, pre);
-    box.appendChild(pre);
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'copy';
-    btn.textContent = 'Copy';
-    btn.setAttribute('aria-label', 'Copy code');
-    box.appendChild(btn);
-    btn.addEventListener('click', function () {
-      var text = pre.textContent;
-      var done = function (ok) {
-        btn.textContent = ok ? 'Copied' : 'Select and copy';
-        setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
-      };
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-      } else {
-        var r = document.createRange(); r.selectNodeContents(pre);
-        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
-        var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-        sel.removeAllRanges(); done(ok);
-      }
-    });
-  });
-})();
-</script>
+<script src="/tabs.js"></script>
+<script src="/copy.js"></script>
 </main>
 </body>
 </html>

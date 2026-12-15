@@ -77,3 +77,28 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .code .copy:hover, .code .copy:focus-visible { border-color: var(--accent); opacity: 1; }
 .pane .code + p, .steps .code + p { margin-top: 14px; }
+
+.links.main { margin-bottom: 12px; }
+.links.main a { padding: 16px 18px; }
+.links.main b { font-size: 18px; }
+.links + .links { margin-top: 0; }
+/* tab panes that each take their own height (the documentation's long panes) */
+.panes.stack > .pane { align-self: start; }
+.panes.stack > .pane[hidden] { display: none; }
+/* the documentation page */
+.crumb { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.doc h2 {
+  font: 600 24px/1.25 Georgia, "Times New Roman", serif; letter-spacing: 0; text-transform: none;
+  color: var(--ink); margin: 44px 0 12px; padding-top: 4px;
+}
+.doc section[id] { scroll-margin-top: 16px; }
+.doc .code + p, .doc p + .code { margin-top: 12px; }
+.doc .code + .code { margin-top: 10px; }
+.toc { border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; }
+.toc ol { margin: 0; padding-left: 1.3em; columns: 2; column-gap: 28px; }
+.toc li { margin: 2px 0; }
+@media (max-width: 520px) { .toc ol { columns: 1; } }
+.doc table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.doc th { color: var(--muted); font-weight: 600; font-size: 13px; }
+.doc td:first-child { width: 4em; font-weight: 600; }

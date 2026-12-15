@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>estrec documentation</title>
+<meta name="description" content="How to use estrec: write estimation records from Python, R, Stata, SPSS, SAS and Julia, gather them into collections, view them, make tables, and check and share them.">
+<link rel="stylesheet" href="/site.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body class="doc">
+<main>
+  <p class="crumb"><a href="/">estrec</a> / Documentation</p>
+  <h1>Documentation</h1>
+  <p class="lede">How to write estimation records from your own software, gather them into
+  collections, look at them, make tables from them, and check them before you share them.</p>
+
+  <nav class="toc" aria-label="On this page">
+    <ol>
+      <li><a href="#concepts">Records and collections</a></li>
+      <li><a href="#write">Write a record</a></li>
+      <li><a href="#collect">Write a collection</a></li>
+      <li><a href="#look">Look at records</a></li>
+      <li><a href="#tables">Make a table</a></li>
+      <li><a href="#share">Check and share</a></li>
+      <li><a href="#levels">Disclosure levels</a></li>
+      <li><a href="#more">Further reading</a></li>
+    </ol>
+  </nav>
+
+  <section id="concepts">
+  <h2>Records and collections</h2>
+  <p>A <b>record</b> is one JSON file for one estimation run, named
+  <code>&lt;name&gt;.estrec.json</code>. It holds what was estimated (the specification), what
+  came out (estimates, standard errors, the variance matrix, N, fit statistics, tests), and how
+  and where it ran (software and versions, the data's size and checksum). Every writer
+  produces the same format, so a record from Stata and one from R can be compared directly.</p>
+  <p>A <b>collection</b> is one file holding several records, named
+  <code>&lt;name&gt;.estrec-collection.json</code>: the columns of a paper's table with where
+  each appears, or a batch of runs. Each record inside it is kept whole and unchanged. A
+  collection has a <i>kind</i>: <code>paper</code> (results with locators such as
+  "Table 2, col. (1)" and a citation), <code>batch</code> (a set of runs),
+  <code>replication</code>, <code>session</code> or <code>other</code>.</p>
+  <p>A <b>table spec</b> (<code>&lt;name&gt;.estrec-table.json</code>) is a regression table's
+  layout: which records go in which columns, which terms and statistics are shown, and how.
+  It holds no numbers, so it can be rendered again after the models are rerun.</p>
+  </section>
+
+  <section id="write">
+  <h2>Write a record</h2>
+  <p>Write one record right after each model you fit, from the software that fitted it.</p>
+  <div class="tabs" role="tablist" aria-label="Write a record with">
+    <button type="button" role="tab" id="w-python" aria-controls="wp-python" aria-selected="true">Python</button>
+    <button type="button" role="tab" id="w-r" aria-controls="wp-r" aria-selected="false" tabindex="-1">R</button>
+    <button type="button" role="tab" id="w-stata" aria-controls="wp-stata" aria-selected="false" tabindex="-1">Stata</button>
+    <button type="button" role="tab" id="w-spss" aria-controls="wp-spss" aria-selected="false" tabindex="-1">SPSS</button>
+    <button type="button" role="tab" id="w-sas" aria-controls="wp-sas" aria-selected="false" tabindex="-1">SAS</button>
+    <button type="button" role="tab" id="w-julia" aria-controls="wp-julia" aria-selected="false" tabindex="-1">Julia</button>
+    <button type="button" role="tab" id="w-other" aria-controls="wp-other" aria-selected="false" tabindex="-1">Other tools</button>
+  </div>
+  <div class="panes stack">
+  <section class="pane" role="tabpanel" id="wp-python" aria-labelledby="w-python">
+    <p>Install the package (it also gives the <code>estrec</code> command used below to show,
+    validate and redact records):</p>
+    <pre>pip install "estrec[jsonschema] @ git+https://github.com/estrec/estrec"</pre>
+    <p>From a pyfixest <code>feols</code> fit (OLS, with or without fixed effects). Pass the
+    data frame you fitted on, which gives the counts of rows dropped for missing values and
+    singletons:</p>
+    <pre>import pyfixest as pf
+import estrec as ef
+
+fit = pf.feols("y ~ x1 + x2 | firm + year", data, vcov={"CRV1": "firm"})
+rec = ef.from_pyfixest(fit, data)
+ef.write(rec, "fit.estrec.json")</pre>
+    <p>A multiple estimation (<code>csw()</code>, <code>sw()</code>, several outcomes) gives a
+    dict of records, keyed by model name; write each one, or write them all as a
+    <a href="#collect">collection</a>:</p>
+    <pre>fits = pf.feols("y ~ csw(x1, x2) | firm + year", data, vcov={"CRV1": "firm"})
+recs = ef.from_pyfixest(fits, data)     # {model name: record}</pre>
+    <p>Typing <code>rec</code> in a session prints a summary (estimates, N, fit statistics),
+    not the JSON; <code>rec.json()</code> gives the JSON text. <code>ef.write</code> returns
+    nothing; <code>ef.read("fit.estrec.json")</code> reads a record back.
+    <code>ef.write(rec, path, level=3)</code> writes at a lower
+    <a href="#levels">disclosure level</a>.</p>
+    <p>Other models: build the record yourself with <code>ef.new_record()</code>; see the
+    <a href="https://github.com/estrec/estrec#the-validator">README</a>.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="wp-r" aria-labelledby="w-r" hidden>
+    <p>Install, then write from fixest (<code>feols</code>, including IV, <code>feglm</code>,
+    <code>fepois</code>) and base R <code>lm</code> and <code>glm</code> fits:</p>
+    <pre>remotes::install_github("estrec/estrec", subdir = "r")</pre>
+    <pre>library(fixest)
+library(estrec)
+
+fit &lt;- feols(y ~ x1 + x2 | firm + year, data, cluster = ~firm)
+write_estimation(fit, "fit.estrec.json")
+
+# several vcovs in one record; the first gives the standard errors
+write_estimation(fit, "fit.estrec.json", vcov = list(~firm, "hetero"))
+
+# a multiple estimation writes one numbered file per model: fits-1.estrec.json, ...
+fits &lt;- feols(c(y1, y2) ~ csw(x1, x2) | firm, data)
+write_estimation(fits, "fits.estrec.json")</pre>
+    <p><code>to_estimation(fit)</code> returns the record as a list instead of writing it.
+    Tests you run afterwards (<code>wald()</code>, <code>car::linearHypothesis()</code>,
+    <code>marginaleffects::hypotheses()</code>) can be added with <code>add_test()</code>.
+    <code>level = 3</code> writes at a lower <a href="#levels">disclosure level</a>. More in
+    the <a href="https://github.com/estrec/estrec/tree/main/r">R package's README</a>.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="wp-stata" aria-labelledby="w-stata" hidden>
+    <p>Stata 16 or later. Install, then run <code>estrec write</code> right after an
+    estimation command:</p>
+    <pre>net install estrec, from("https://raw.githubusercontent.com/estrec/estrec/main/stata") replace</pre>
+    <pre>regress price mpg weight, vce(cluster rep78)
+estrec write using "price.estrec.json", replace</pre>
+    <p>Supported: <code>regress</code>, <code>areg</code>, <code>xtreg</code> (fe, re),
+    <code>reghdfe</code>, <code>ivregress</code>, <code>ivreg2</code>, <code>ivreghdfe</code>,
+    <code>logit</code>, <code>logistic</code>, <code>probit</code>, <code>poisson</code>,
+    <code>nbreg</code>, <code>glm</code>, <code>ppmlhdfe</code>, <code>clogit</code>,
+    <code>stcox</code>, <code>streg</code>, <code>mixed</code>, <code>me*</code>, and the
+    <code>svy:</code>, <code>bootstrap:</code> and <code>mi estimate:</code> prefixes. Any
+    other command that posts <code>e(b)</code> and <code>e(V)</code> gets a record with the
+    core fields.</p>
+    <p>Options: <code>replace</code>, <code>level(#)</code> (<a href="#levels">disclosure
+    level</a>, default 4), <code>noidentifying</code>, <code>nodatasignature</code>,
+    <code>call()</code>, <code>noestat</code>. See <code>help estrec</code> and the
+    <a href="https://github.com/estrec/estrec/tree/main/stata">Stata README</a>. To keep
+    several models in one file, use <a href="#collect"><code>estrec collect</code></a>
+    instead.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="wp-spss" aria-labelledby="w-spss" hidden>
+    <p>SPSS Statistics 27 or later. Download
+    <a href="https://github.com/estrec/estrec/raw/main/spss/estrec.spe">estrec.spe</a> and
+    install it with <b>Extensions &gt; Install Local Extension Bundle</b>. Then bracket the
+    procedures, as with OMS:</p>
+    <pre>ESTREC BEGIN.
+REGRESSION /STATISTICS COEFF OUTS R ANOVA BCOV /DEPENDENT y /METHOD=ENTER x1 x2.
+ESTREC END OUTFILE='fit.estrec.json'.</pre>
+    <p>Each supported procedure run in between gives one record (numbered
+    <code>fit-1.estrec.json</code>, <code>fit-2.estrec.json</code>, ... when there are
+    several): <code>REGRESSION</code>, <code>UNIANOVA</code>, <code>LOGISTIC
+    REGRESSION</code>, <code>GENLIN</code>, <code>MIXED</code>, <code>GENLINMIXED</code>, and
+    Hayes's PROCESS. From the menus: <b>Utilities &gt; Save estimation record</b> after running
+    a model. See the <a href="https://github.com/estrec/estrec/tree/main/spss">SPSS
+    README</a>.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="wp-sas" aria-labelledby="w-sas" hidden>
+    <p>SAS 9.4. Include the macros, then bracket the procedures:</p>
+    <pre>filename estrec url "https://raw.githubusercontent.com/estrec/estrec/main/sas/estrec.sas";
+%include estrec;
+%estrec_begin;
+proc reg data=mydata; model y = x1 x2 / covb; run; quit;
+%estrec_end(out=fit.estrec.json);</pre>
+    <p>Each supported procedure run in between gives one record (numbered when there are
+    several): <code>REG</code>, <code>GLM</code>, <code>LOGISTIC</code>, <code>GENMOD</code>,
+    <code>SURVEYREG</code>, <code>SURVEYLOGISTIC</code>, <code>MIXED</code>,
+    <code>GLIMMIX</code>, <code>PANEL</code>, <code>SYSLIN</code>, and Hayes's PROCESS. See the
+    <a href="https://github.com/estrec/estrec/tree/main/sas">SAS README</a>.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="wp-julia" aria-labelledby="w-julia" hidden>
+    <p>From FixedEffectModels.jl (<code>reg</code>) and GLM.jl (<code>lm</code>,
+    <code>glm</code>) fits. Pass the data for fixed-effects fits, which need it to count
+    levels and singletons:</p>
+    <pre>using Pkg; Pkg.add(url = "https://github.com/estrec/estrec", subdir = "julia")
+using EstRec, FixedEffectModels
+m = reg(df, @formula(y ~ x1 + x2 + fe(firm) + fe(year)), Vcov.cluster(:firm))
+write_estimation(m, "fit.estrec.json"; data = df)</pre>
+    <p><code>to_estimation(m; data = df)</code> returns the record without writing it. See
+    the <a href="https://github.com/estrec/estrec/tree/main/julia">Julia README</a>.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="wp-other" aria-labelledby="w-other" hidden>
+    <p>Other tools don't have a writer yet. A record is plain JSON, so any tool can write one
+    by following the
+    <a href="https://github.com/estrec/estrec/blob/main/spec/estrec.md">specification</a>;
+    the <a href="https://github.com/estrec/estrec/tree/main/converters">converters</a> are short
+    worked examples, and <code>estrec validate</code> checks the result. If you'd like a
+    writer for your tool, say so on
+    <a href="https://github.com/estrec/estrec/issues">GitHub</a>.</p>
+  </section>
+  </div>
+  </section>
+
+  <section id="collect">
+  <h2>Write a collection</h2>
+  <p>Put a table's models, or any set of runs, in one file. Python, R and Stata write
+  collections; records from SPSS, SAS, Julia or anything else can be added to one from their
+  files.</p>
+  <div class="tabs" role="tablist" aria-label="Write a collection with">
+    <button type="button" role="tab" id="c-python" aria-controls="cp-python" aria-selected="true">Python</button>
+    <button type="button" role="tab" id="c-r" aria-controls="cp-r" aria-selected="false" tabindex="-1">R</button>
+    <button type="button" role="tab" id="c-stata" aria-controls="cp-stata" aria-selected="false" tabindex="-1">Stata</button>
+    <button type="button" role="tab" id="c-files" aria-controls="cp-files" aria-selected="false" tabindex="-1">From record files</button>
+  </div>
+  <div class="panes stack">
+  <section class="pane" role="tabpanel" id="cp-python" aria-labelledby="c-python">
+    <p>Give the records as a dict (the keys become the labels), in column order:</p>
+    <pre>import estrec as ef
+
+coll = ef.new_collection(
+    {"baseline": ef.from_pyfixest(fit1, data), "controls": ef.from_pyfixest(fit2, data)},
+    kind="paper",
+    locators=["Table 2, col. (1)", "Table 2, col. (2)"],
+    publication={"citation": {"type": "article-journal", "title": "..."}},
+)
+ef.write_collection(coll, "table2.estrec-collection.json")</pre>
+    <p>A pyfixest multiple estimation is already a dict:
+    <code>ef.new_collection(ef.from_pyfixest(fits, data), kind="batch")</code>. Typing
+    <code>coll</code> prints the records side by side.
+    <code>ef.read_collection(path)</code> reads one back.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="cp-r" aria-labelledby="c-r" hidden>
+    <p>Give fits or records as a named list (the names become the labels), in column order:</p>
+    <pre>write_collection(list(baseline = fit1, controls = fit2), "table2.estrec-collection.json",
+                 kind = "paper",
+                 locators = list("Table 2, col. (1)", "Table 2, col. (2)"),
+                 publication = list(citation = list(type = "article-journal", title = "...")))</pre>
+    <p><code>read_collection(path)</code> reads one back, ready for modelsummary.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="cp-stata" aria-labelledby="c-stata" hidden>
+    <p>Run <code>estrec collect</code> with a name after each model instead of
+    <code>estrec write</code>. It holds the record in memory; <code>estrec write
+    collection</code> then writes them all as one file:</p>
+    <pre>reghdfe y x1, absorb(firm year) vce(cluster firm)
+estrec collect baseline, locator("Table 2, col. (1)")
+reghdfe y x1 x2, absorb(firm year) vce(cluster firm)
+estrec collect controls, locator("Table 2, col. (2)")
+estrec write collection using "table2.estrec-collection.json", paper("...") replace</pre>
+    <p>Collecting a name again replaces that record, so you can rerun a do-file.
+    <code>estrec collect</code> on its own lists what is held; <code>estrec collect,
+    clear</code> drops it. <code>estrec write collection</code> takes <code>kind()</code>,
+    <code>paper()</code>, <code>doi()</code>, <code>title()</code> and <code>notes()</code>,
+    and adds record files listed in <code>records()</code> after the ones held. The kind is
+    <code>paper</code> when you give locators or a citation, else <code>batch</code>. Needs
+    estrec for Stata 0.2.0 or later.</p>
+  </section>
+  <section class="pane" role="tabpanel" id="cp-files" aria-labelledby="c-files" hidden>
+    <p>Records already written as files, from any software, can be gathered into a collection.
+    In Stata (patterns expand in sorted order):</p>
+    <pre>estrec write collection using "all.estrec-collection.json", records(t2_*.estrec.json) replace</pre>
+    <p>In Python:</p>
+    <pre>coll = ef.new_collection({"baseline": ef.read("t2_c1.estrec.json"),
+                          "controls": ef.read("t2_c2.estrec.json")}, kind="batch")
+ef.write_collection(coll, "all.estrec-collection.json")</pre>
+    <p>In R: <code>write_collection(list(baseline = read_estimation("t2_c1.estrec.json"), ...),
+    path, kind = "batch")</code>.</p>
+  </section>
+  </div>
+  </section>
+
+  <section id="look">
+  <h2>Look at records</h2>
+  <p><b>In the browser:</b> the <a href="/viewer/">record viewer</a> opens records, folders of
+  records and collections (<b>Open files</b>, <b>Open folder</b>, or <b>Examples</b> to try
+  it). Files are read in your browser, not uploaded. Its <b>Table</b> tab builds a regression
+  table (below); the record view shows everything a record holds.</p>
+  <p><b>In a terminal</b>, with the Python package: one record gives a detail view; several
+  records, a folder or a collection give a side-by-side table.</p>
+  <pre>estrec show fit.estrec.json                       # one record in detail
+estrec show fit1.estrec.json fit2.estrec.json     # side by side
+estrec show table2.estrec-collection.json
+estrec show fit.estrec.json --vcov iid            # another vcov the record holds</pre>
+  <p><b>In a session:</b> in Python, a record or collection prints this summary when you type
+  its name. In R, <code>read_estimation()</code> records print a quick view and work with
+  <code>tidy()</code> and <code>glance()</code>.</p>
+  </section>
+
+  <section id="tables">
+  <h2>Make a table</h2>
+  <p><b>In the viewer:</b> open your records or collection in the <a href="/viewer/">record
+  viewer</a>; the <b>Table</b> tab is the default view. Choose and order the columns, rename and
+  combine terms, pick the lines under each estimate (standard errors, intervals, p-values; with
+  or without stars) and the statistics rows, then copy or save the table as LaTeX, Word,
+  Markdown, HTML or CSV. Saved as a <b>Table spec</b> (one of the same formats), the layout can
+  be rendered again after a rerun without redoing it.</p>
+  <p><b>From a table spec</b>, on the command line or in code:</p>
+  <pre>estrec table table2.estrec-table.json -f latex -o table2.tex</pre>
+  <pre>import estrec.table as et
+spec = et.new_table(ef.read_collection("table2.estrec-collection.json"),
+                    stats=["nobs", "r2_within", {"vcov": "type"}])
+et.write_table(spec, "table2.estrec-table.json")
+print(et.render_table("table2.estrec-table.json", "latex"))</pre>
+  <pre>render_table("table2.estrec-table.json", output = "latex")    # R, through modelsummary</pre>
+  <p>Formats: <code>text</code>, <code>markdown</code>, <code>latex</code>, <code>html</code>,
+  <code>csv</code>, <code>word</code>, <code>docx</code>. A table spec names records by id and
+  holds no numbers; the format is in the
+  <a href="https://github.com/estrec/estrec/blob/main/spec/table.md">table specification</a>.</p>
+  <p><b>With your own table tool:</b> records give tidy rows.
+  <code>ef.parameters_table(coll)</code>, <code>ef.tidy(rec)</code> and
+  <code>ef.glance(rec)</code> in Python; in R, <code>modelsummary(read_collection(path))</code>
+  takes records as it takes fitted models.</p>
+  </section>
+
+  <section id="share">
+  <h2>Check and share</h2>
+  <pre>estrec validate fit.estrec.json                          # against the schemas; exit 1 on errors
+estrec redact fit.estrec.json -o share.estrec.json        # remove user, host and path details
+estrec reduce fit.estrec.json --level 2 -o share.estrec.json   # keep less (below)
+estrec digest fit.estrec.json                             # check the core digest</pre>
+  <p>All four work on collections too (on the collection and each record in it). The
+  <b>core digest</b> is a checksum of the results; it shows whether a record's numbers were
+  changed after it was written. Stata records have none until <code>estrec digest --write</code>
+  adds it.</p>
+  <p><b>Publish</b> in the viewer gives a table an unlisted link at
+  <code>estrec.org/t/…</code>. Identifying details are removed before it is stored; it is
+  kept for a year after its last view, and you can delete it any time with the link you get
+  when you publish.</p>
+  </section>
+
+  <section id="levels">
+  <h2>Disclosure levels</h2>
+  <p>How much a record holds is your choice. Every writer takes a level from 1 to 5 (default
+  4), and <code>estrec reduce</code> lowers one later. Each level includes the ones below
+  it:</p>
+  <table>
+    <thead><tr><th>Level</th><th>Adds</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Estimates, standard errors, test statistics, p-values, intervals; N and residual df</td></tr>
+      <tr><td>2</td><td>The other fit statistics, the estimator, the variance matrix, the model's tests</td></tr>
+      <tr><td>3</td><td>The specification: formula, fixed effects, clusters and their counts, sample and drops</td></tr>
+      <tr><td>4</td><td>The software that ran it and its version, and the data's size and checksum</td></tr>
+      <tr><td>5</td><td>The full environment: dependencies, machine, user, host, the data file's path</td></tr>
+    </tbody>
+  </table>
+  <p>The full rules are in the specification, section 4.9.</p>
+  </section>
+
+  <section id="more">
+  <h2>Further reading</h2>
+  <ul class="links">
+    <li><a href="https://github.com/estrec/estrec/blob/main/spec/estrec.md"><b>Specification</b><span>The
+      core, profiles, collections and disclosure levels.</span></a></li>
+    <li><a href="https://github.com/estrec/estrec/blob/main/spec/table.md"><b>Table specs</b><span>The
+      table layout format the viewer saves.</span></a></li>
+    <li><a href="/schema/catalog.json"><b>Schemas</b><span>JSON Schema 2020-12, served at their
+      <code>$id</code>s under <code>/schema/</code>.</span></a></li>
+    <li><a href="https://github.com/estrec/estrec"><b>Source</b><span>Each tool's README, the
+      examples, and issues.</span></a></li>
+  </ul>
+  </section>
+
+  <footer><a href="/">estrec.org</a> · <a href="https://github.com/estrec/estrec">github.com/estrec/estrec</a></footer>
+<script src="/tabs.js"></script>
+<script src="/copy.js"></script>
+</main>
+</body>
+</html>

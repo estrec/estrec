@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- SAS: PROC LOGISTIC with a STRATA statement (a conditional analysis) was recorded as an
+  unconditional binomial logit (glm/0.1) with no log-likelihood. It now claims inference/0.1
+  and conditional-logit/0.1: groups from `%estrec_end(strata=)` (SAS doesn't print the stratum
+  variable; `(strata)` and a message otherwise), likelihood exact, `drop_uninformative` false
+  (SAS keeps uninformative strata in the observations used, as R does), log-likelihoods from the
+  With/Without Covariates fit statistics, n_groups and stratum sizes, the LR, score and Wald
+  tests, vcov oim. Same estimates and log-likelihood as survival::clogit in tests/test_sas.py.
 - conditional-logit/0.1: a Poisson fit with one fixed effect per group may claim the profile
   with `specification.options.route: "poisson_fe"` when every group left has exactly one
   positive 0/1 outcome (schema: `drop_uninformative` true and `structures.groups` with

@@ -28,7 +28,7 @@ SAS = os.environ.get("ESTREC_SAS") or shutil.which("sas")
 
 pytestmark = pytest.mark.skipif(not SAS, reason="needs SAS ($ESTREC_SAS or sas on PATH)")
 
-INF, GLM, MIX = "inference/0.1", "glm/0.1", "mixed/0.1"
+INF, GLM, MIX, CLOGIT = "inference/0.1", "glm/0.1", "mixed/0.1", "conditional-logit/0.1"
 
 # (procedure step, profiles, vcov type, known warnings)
 CASES = [
@@ -49,6 +49,8 @@ CASES = [
     ("proc panel data=probe; id id year; model y = x1 x2 / fixtwo; run;", [INF], "iid", []),
     ("proc panel data=probe; id id year; model y = x1 x2 / ranone; run;", [INF], "iid", []),
     ("proc syslin data=probe 2sls; endogenous x1; instruments z x2; model y = x1 x2; run;", [INF], "iid", []),
+    # STRATA: a conditional analysis, the conditional logit
+    ("proc logistic data=probe; strata stratum; model ybin(event='1') = x1 x2 / covb; run;", [INF, CLOGIT], "oim", []),
 ]
 
 
@@ -151,3 +153,38 @@ def test_numbers_text_is_canonical(records):
             for k in ("estimate", "std_error"):
                 if isinstance(p.get(k), float):
                     assert len(repr(abs(p[k])).replace(".", "").split("e")[0].strip("0")) <= 15
+
+
+def test_logistic_strata(records, tmp_path):
+    """LOGISTIC with STRATA is the conditional logit: same estimates and log-likelihood as
+    survival::clogit (exact) on the same data; strata kept in nobs, as R keeps them."""
+    out, _ = records
+    rec = json.loads((out / "fit-16.estrec.json").read_text())
+    assert rec["meta"]["estimator"]["family"] == "conditional_logit"
+    assert rec["specification"]["groups"] == ["(strata)"]  # %estrec_end got no strata=
+    assert any(m["code"] == "strata_unnamed" for m in rec["meta"]["messages"])
+    assert rec["specification"]["options"] == {
+        "likelihood": "exact",
+        "drop_uninformative": False,
+        "optimizer": "newton_raphson_ridge",
+    }
+    assert [t["name"] for t in rec["tests"]] == ["likelihood_ratio", "score", "wald"]
+    g = rec["structures"]["groups"]
+    assert g["n"] == rec["metrics"]["n_groups"]
+    rscript = shutil.which("Rscript")
+    if not rscript:
+        pytest.skip("Rscript not found")
+    script = tmp_path / "cl.R"
+    script.write_text(
+        "d <- read.csv(commandArgs(TRUE)[1]); library(survival)\n"
+        "m <- clogit(ybin ~ x1 + x2 + strata(stratum), d)\n"
+        "cat(jsonlite::toJSON(list(b = unname(coef(m)), ll = m$loglik, n = m$n), digits = NA))\n"
+    )
+    res = subprocess.run([rscript, "--vanilla", str(script), str(DATA)], capture_output=True, text=True, check=False)
+    if res.returncode:
+        pytest.skip(f"R failed: {res.stderr[-300:]}")
+    r = json.loads(res.stdout)
+    assert [p["estimate"] for p in rec["parameters"]] == pytest.approx(r["b"], rel=1e-6)
+    assert rec["metrics"]["log_lik"] == pytest.approx(r["ll"][1], rel=1e-8)
+    assert rec["metrics"]["log_lik_null"] == pytest.approx(r["ll"][0], rel=1e-8)
+    assert rec["metrics"]["nobs"] == r["n"][0]

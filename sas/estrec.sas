@@ -620,11 +620,18 @@ options append=(cmplib=work._estrec_f);
   %_er_get(&dir, ConvergenceStatus, _er_cs)
   %_er_get(&dir, CovB, _er_cb)
   %_er_get(&dir, ResponseProfile, _er_rp)
+  %_er_get(&dir, StrataSummary, _er_strs)
+  /* a STRATA statement makes it a conditional analysis: the conditional logit */
+  %local cond nunin m2ll0 fcol;
+  %let cond = %_er_has(_er_strs); %let _er_nstr =; %let nunin =; %let m2ll0 =;
+  %let fcol = %sysfunc(ifc(&cond, WithCovariates, InterceptAndCovariates));
   %if not %_er_has(_er_pe) %then %do; %let _er_skip = LOGISTIC printed no Parameter Estimates; %return; %end;
   %let _er_link = logit;
   data _null_; set work._er_mi;
     if Description = 'Response Variable' then call symputx('_er_resp', Value);
     if Description = 'Data Set' then call symputx('_er_dataset', Value);
+    if Description = 'Number of Strata' then call symputx('_er_nstr', nValue1);
+    if Description = 'Number of Uninformative Strata' then call symputx('nunin', nValue1);
     if Description = 'Model' then do;
       if index(lowcase(Value), 'probit') then call symputx('_er_link', 'probit');
       else if index(lowcase(Value), 'cloglog') then call symputx('_er_link', 'cloglog');
@@ -654,15 +661,23 @@ options append=(cmplib=work._estrec_f);
   run;
   %let _er_m2ll =; %let _er_aic =; %let _er_bic =;
   data _null_; set work._er_fs;
-    if Criterion = '-2 Log L' then call symputx('_er_m2ll', put(InterceptAndCovariates, hex16.));
-    if Criterion = 'AIC' then call symputx('_er_aic', put(InterceptAndCovariates, hex16.));
-    if Criterion = 'SC' then call symputx('_er_bic', put(InterceptAndCovariates, hex16.));
+    if Criterion = '-2 Log L' then call symputx('_er_m2ll', put(&fcol, hex16.));
+    if Criterion = 'AIC' then call symputx('_er_aic', put(&fcol, hex16.));
+    if Criterion = 'SC' then call symputx('_er_bic', put(&fcol, hex16.));
+    %if &cond %then %do;
+      if Criterion = '-2 Log L' then call symputx('m2ll0', put(WithoutCovariates, hex16.));
+    %end;
   run;
   %let _er_conv = 1;
   data _null_; set work._er_cs; call symputx('_er_conv', Status = 0); run;
   %if not &_er_conv %then %let _er_status = warning;
   %let _er_family = glm; %let _er_method = ml; %let _er_dist = binomial;
   %let _er_profiles = inference/0.1 glm/0.1;
+  %if &cond %then %do;
+    %let _er_family = conditional_logit; %let _er_method = conditional_mle;
+    %let _er_profiles = inference/0.1 conditional-logit/0.1;
+    %if %length(&_er_strvars) = 0 %then %let _er_msgs = &_er_msgs|strata_unnamed;
+  %end;
   %_er_common
   %_er_spec_sample(&_er_rows, &_er_nobs)
   %_er_terms_rows
@@ -671,14 +686,49 @@ options append=(cmplib=work._estrec_f);
     %if %length(input("&_er_m2ll", hex16.)) %then %do; _ll = -(input("&_er_m2ll", hex16.)) / 2; %_er_nn('metrics/log_lik', _ll); %end;
     %if %length(input("&_er_aic", hex16.)) %then %_er_nn('metrics/aic', input("&_er_aic", hex16.));;
     %if %length(input("&_er_bic", hex16.)) %then %_er_nn('metrics/bic', input("&_er_bic", hex16.));;
+    %if &cond %then %do;
+      %if %length(&m2ll0) %then %do; _ll0 = -input("&m2ll0", hex16.) / 2; %_er_nn('metrics/log_lik_null', _ll0); %end;
+      %if %length(&_er_nstr) %then %_er_i('metrics/n_groups', &_er_nstr);;
+    %end;
     %_er_n('metrics/conf_level', 0.95);
   %_er_endpart(metrics)
   %_er_params
-  %_er_vcov(type=iid, convention=SAS LOGISTIC, formula=%str(inverse of the information matrix))
+  %if &cond %then %do;
+    /* SAS keeps uninformative strata in the observations used, as R does (drop_uninformative false) */
+    %_er_part(cond)
+      %local g gv;
+      %let gv = &_er_strvars;
+      %if %length(&gv) = 0 %then %let gv = (strata);
+      %do g = 1 %to %sysfunc(countw(&gv, %str( )));
+        %_er_s("specification/groups/#%sysfunc(putn(&g, z4.))", "%scan(&gv, &g, %str( ))");
+      %end;
+      %_er_s('specification/options/likelihood', 'exact');
+      %_er_b('specification/options/drop_uninformative', 0);
+      %_er_s('specification/options/optimizer', 'newton_raphson_ridge');
+    %_er_endpart(cond)
+    %_er_part(groups)
+      set work._er_strs end=_last;
+      _n + NumberOfStrata; _f + Frequency;
+      _mn = min(_mn, StratumFreq); _mx = max(_mx, StratumFreq);
+      retain _mn _mx;
+      if _last then do;
+        %_er_s('structures/groups/kind', 'object');
+        %_er_i('structures/groups/n', _n);
+        %_er_n('structures/groups/size/min', _mn);
+        %_er_n('structures/groups/size/mean', _f / _n);
+        %_er_n('structures/groups/size/max', _mx);
+        %if %length(&nunin) %then %_er_i('structures/groups/uninformative', &nunin);;
+      end;
+    %_er_endpart(groups)
+    %_er_vcov(type=oim, convention=SAS LOGISTIC, formula=%str(none: inverse of the conditional information matrix))
+  %end;
+  %if not &cond %then %do;
+    %_er_vcov(type=iid, convention=SAS LOGISTIC, formula=%str(inverse of the information matrix))
+  %end;
   %_er_part(num)
     %_er_s('structures/numerics/kind', 'object');
     %_er_b('structures/numerics/iterative', 1);
-    %_er_s('structures/numerics/algorithm', 'fisher_scoring');
+    %_er_s('structures/numerics/algorithm', "%sysfunc(ifc(&cond, newton_raphson_ridge, fisher_scoring))");
     %_er_b('structures/numerics/converged', &_er_conv);
   %_er_endpart(num)
   %_er_part(tests)
@@ -692,6 +742,21 @@ options append=(cmplib=work._estrec_f);
     %_er_i('tests/#0001/df', DF);
     %_er_n('tests/#0001/p_value', ProbChiSq);
   %_er_endpart(tests)
+  %if &cond %then %do;
+    /* the conditional analysis's score and Wald tests of all coefficients too, as clogit tools report */
+    %_er_part(tests2)
+      set work._er_gt(where=(Test in ('Score', 'Wald')));
+      _k = _n_ + 1;
+      %_er_s(cats('tests/#', put(_k, z4.), '/id'), cats('t', _k));
+      %_er_s(cats('tests/#', put(_k, z4.), '/category'), 'model');
+      %_er_s(cats('tests/#', put(_k, z4.), '/name'), lowcase(Test));
+      %_er_s(cats('tests/#', put(_k, z4.), '/origin'), 'estimation');
+      %_er_n(cats('tests/#', put(_k, z4.), '/statistic'), ChiSq);
+      %_er_s(cats('tests/#', put(_k, z4.), '/distribution'), 'chi2');
+      %_er_i(cats('tests/#', put(_k, z4.), '/df'), DF);
+      %_er_n(cats('tests/#', put(_k, z4.), '/p_value'), ProbChiSq);
+    %_er_endpart(tests2)
+  %end;
 %mend;
 
 /* ---- GENMOD (incl. REPEATED: GEE) */
@@ -2031,7 +2096,7 @@ options append=(cmplib=work._estrec_f);
 %mend;
 
 /* ------------------------------------------------------------------ end */
-%macro estrec_end(out=, title=, identifying=NO);
+%macro estrec_end(out=, title=, identifying=NO, strata=);
   %local nproc i dir proc file nrec k stem ext;
   %global _er_partno _er_family _er_method _er_dist _er_link _er_resp _er_profiles _er_title
           _er_cmd _er_dataset _er_rows _er_nobs _er_status _er_skip _er_msgs _er_identifying
@@ -2039,7 +2104,8 @@ options append=(cmplib=work._estrec_f);
           _er_m2ll _er_aic _er_bic _er_conv _er_ll _er_dev _er_pear _er_qic _er_disp _er_ncl
           _er_subj _er_isgee _er_hcm _er_digest _er_strat _er_clv _er_wv _er_nstr _er_sw _er_pos _er_npar _er_vcnose
           _er_meth _er_ddfm _er_nsub _er_pm _er_ncs _er_nts _er_vu _er_ve _er_np2 _er_endo _er_inst
-          _er_pver _er_pisproc _er_pnow;
+          _er_pver _er_pisproc _er_pnow _er_strvars;
+  %let _er_strvars = &strata;
   %if %length(&out) = 0 %then %do; %put ERROR: estrec: %nrstr(%estrec_end) needs OUT=; %return; %end;
   ods document close;
   %if not %sysfunc(exist(work._estrec, itemstor)) %then %do;
@@ -2114,6 +2180,7 @@ options append=(cmplib=work._estrec_f);
     %if &code = no_vcov_matrix %then %let text = the procedure printed no covariance matrix of the estimates: the record has the variances (squared standard errors) and null covariances, ask for COVB to record it;
     %else %if &code = vc_no_se %then %let text = the variance components have no standard errors (add COVTEST), so the record claims mixed/0.1 but not inference/0.1;
     %else %if &code = panel_ids %then %let text = PANEL reports the number of cross sections and time periods but not the ID variable names: the fixed effects are named (cross section) and (time period);
+    %else %if &code = strata_unnamed %then %let text = LOGISTIC with STRATA (a conditional logit) does not print the stratum variable: the groups are recorded as (strata), name them with %nrstr(%estrec_end)(strata=...);
     %else %if &code = syslin_iv %then %let text = SYSLIN prints no list of endogenous variables and instruments: the record has the structural equation only;
     %else %let text =;
     %if %length(&text) %then %do;

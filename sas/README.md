@@ -18,7 +18,8 @@ run;
 `%estrec_begin` opens an ODS document; your output still goes to your usual destinations.
 `%estrec_end` writes one record per supported procedure run in between (numbered
 `fit-1.estrec.json`, `fit-2.estrec.json`, ... when there are several) and notes the
-procedures it skipped. Options: `TITLE=`, `IDENTIFYING=YES` (also records the data set name).
+procedures it skipped. Options: `TITLE=`, `IDENTIFYING=YES` (also records the data set name), `STRATA=` (the stratum
+variables of a conditional logistic regression).
 
 | Procedure | Profiles | Ask for | Covariance recorded |
 |---|---|---|---|
@@ -26,6 +27,7 @@ procedures it skipped. Options: `TITLE=`, `IDENTIFYING=YES` (also records the da
 | GLM | inference | `MODEL / SOLUTION` | none printed: variances only (squared SEs) |
 | SURVEYREG | inference | `MODEL / SOLUTION COVB` | cluster only: CRV1; strata or weights: Taylor |
 | LOGISTIC | inference, glm | `MODEL / COVB` | iid |
+| LOGISTIC with `STRATA` | inference, conditional-logit | `MODEL / COVB`; name the stratum variables with `%estrec_end(..., strata=)` (SAS doesn't print them; else `(strata)`) | oim |
 | SURVEYLOGISTIC | inference, glm | `MODEL / COVB` | cluster only: CRV1; strata or weights: Taylor |
 | GENMOD | inference, glm | `MODEL / COVB`; with `REPEATED ... / COVB` (GEE) | iid; GEE: cluster sandwich, no G/(G-1) |
 | MIXED | mixed (and inference with `COVTEST`) | `MODEL / SOLUTION COVB`, `COVTEST` | model-based; per-coefficient df (DDFM) |

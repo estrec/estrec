@@ -110,6 +110,9 @@ CASES = {
     "tobit": ("tobit price mpg, ll(3500)", None, None),
     # Tier 2
     "ppmlhdfe": ("ppmlhdfe cnt mpg weight, absorb(rep78) vce(cluster id)", [INF, GLM, PPML], "ppmlhdfe"),
+    "feppml": ("feppml cnt mpg weight, absorb(rep78) vce(cluster id)", [INF, GLM], "fereg"),
+    "ppmlhdfe_exp": ("ppmlhdfe cnt mpg weight, absorb(rep78 id) exposure(length)", [INF, GLM, PPML], "ppmlhdfe"),
+    "feppml_exp": ("feppml cnt mpg weight, absorb(rep78 id) exposure(length)", [INF, GLM], "fereg"),
     "bootstrap_regress": ("bootstrap, reps(50) seed(1): regress price mpg weight", [INF, RES], None),
     "bootstrap_logit": ("logit foreign mpg weight, vce(bootstrap, reps(30) seed(3))", [INF, GLM, RES], None),
     "clogit": ("clogit union wage hours, group(grp)", [INF, CLOGIT], None, "nlsw"),
@@ -521,6 +524,37 @@ def test_fereg(written, installed):
     assert opts["drop_singletons"] is True and opts["tolerance"] == 1e-8
     none = _case(written, installed, "fereg_iid_dofnone")
     assert none["structures"]["vcov"][0]["type"] == "iid"
+
+
+def test_feppml(written, installed):
+    """feppml (fereg's PPML) against ppmlhdfe on the same models: same estimates and SEs; its own
+    e() names for the residual df, separated rows, tolerance and solver; glm/0.1, not ppmlhdfe/0.1."""
+    if not {"fereg", "ppmlhdfe"} <= installed:
+        pytest.skip("needs fereg and ppmlhdfe")
+    for fe_name, pp_name in (("feppml", "ppmlhdfe"), ("feppml_exp", "ppmlhdfe_exp")):
+        fe, pp = _case(written, installed, fe_name), _case(written, installed, pp_name)
+        assert fe["meta"]["profiles"] == ["inference/0.1", "glm/0.1"]
+        assert fe["provenance"]["software"][0]["name"] == "feppml"
+        by = {p["term"]: p for p in fe["parameters"]}
+        for b in pp["parameters"]:
+            if b["term"] == "_cons":  # feppml folds the constant into the fixed effects
+                assert by["o._cons"]["dropped"] == "collinear"
+                continue
+            assert by[b["term"]]["estimate"] == pytest.approx(b["estimate"], rel=1e-7)
+            assert by[b["term"]]["std_error"] == pytest.approx(b["std_error"], rel=1e-7)
+        for k in ("nobs", "df_residual", "deviance", "log_lik", "log_lik_fe_only"):
+            assert fe["metrics"][k] == pytest.approx(pp["metrics"][k], rel=1e-9), k
+        # the same rows leave, whatever each tool calls them
+        assert fe["metrics"]["n_singletons"] + fe["metrics"]["n_separated"] == pytest.approx(
+            pp["metrics"]["n_singletons"] + pp["metrics"]["n_separated"]
+        )
+        assert "nobs_full" not in fe["metrics"]
+        vf, vp = fe["structures"]["vcov"][0], pp["structures"]["vcov"][0]
+        assert vf["type"] == vp["type"] and vf["ssc"]["formula"] == vp["ssc"]["formula"]
+        assert fe["specification"]["offset"] == pp["specification"]["offset"]
+        assert fe["specification"]["options"]["separation"] == pp["specification"]["options"]["separation"]
+    num = _case(written, installed, "feppml")["structures"]["numerics"]
+    assert num["converged"] is True and num["fixef_iterations"]["value"] >= 0
 
 
 def test_clogit(written, installed):

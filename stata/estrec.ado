@@ -16,6 +16,7 @@
 *     poisson, nbreg
 *   glm                             inference/0.1, glm/0.1 (glm, irls: inference/0.1 only)
 *   ppmlhdfe                        inference/0.1, glm/0.1, ppmlhdfe/0.1
+*   feppml                          inference/0.1, glm/0.1
 *   clogit                          inference/0.1, conditional-logit/0.1
 *   stcox, streg                    inference/0.1, survival/0.1
 *   mixed, me* (meglm)              inference/0.1, mixed/0.1
@@ -109,7 +110,7 @@ program define _estrec_write
 	else if inlist("`cmd'", "ivreg2", "ivreghdfe") local kind `cmd'
 	else if inlist("`cmd'", "logit", "logistic", "probit", "poisson", "nbreg") local kind ml
 	else if "`cmd'" == "glm" local kind glm
-	else if "`cmd'" == "ppmlhdfe" local kind ppmlhdfe
+	else if inlist("`cmd'", "ppmlhdfe", "feppml") local kind ppmlhdfe
 	else if "`cmd'" == "clogit" local kind clogit
 	else if "`cmd'" == "cox" & "`e(cmd2)'" == "stcox" local kind stcox
 	else if "`e(cmd2)'" == "streg" & inlist("`cmd'", "ereg", "weibull", "gompertz", "lnormal", "llogistic", "gamma") local kind streg
@@ -138,7 +139,7 @@ program define _estrec_write
 	}
 	local wvar = trim(subinstr("`e(wexp)'", "=", "", 1))
 	local ovar = ustrregexra("`e(offset)'", "^ln\((.*)\)$", "$1")
-	local names `names' `wvar' `ovar'
+	local names `names' `wvar' `ovar' `e(exposure)'
 	local vars
 	foreach t of local names {
 		capture confirm variable `t', exact
@@ -851,7 +852,8 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 	nsing = _isin(kind, ("reghdfe", "ivreghdfe", "ppmlhdfe")) ? _e("num_singletons") : (_isin(kind, ("areg", "xtreg_fe")) ? 0 : .)
 	metrics = _on()
 	_oa(metrics, "nobs", _ej_def(_ej_n(nobs), fw ? "Stata e(N): with frequency weights each row counts as its weight's number of observations" : ""), 1)
-	_oa(metrics, "nobs_full", _en("N_full"), 2)
+	// feppml's e(N_full) counts the rows before missing values too, not N + singletons + separated
+	_oa(metrics, "nobs_full", (cmd == "feppml" ? "" : _en("N_full")), 2)
 	_oa(metrics, "n_singletons", _ej_nx(nsing), 2)
 	dfdef = ""
 	if (!missing(dfr)) {
@@ -860,7 +862,7 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 		else if (ncl) dfdef = (ncl == 1 ? "G - 1" : "min(G) - 1") + " under clustering (" + cmd + " e(df_r))"
 		_oa(metrics, "df_residual", _ej_def(_ej_n(dfr), dfdef), 1)
 	}
-	else if (kind == "glm" | kind == "ppmlhdfe") _oa(metrics, "df_residual", _en("df"), 1)
+	else if (kind == "glm" | kind == "ppmlhdfe") _oa(metrics, "df_residual", _en(cmd == "feppml" ? "df_resid" : "df"), 1)
 	// z-test fits (no e(df_r)) record no df_residual: the default vcov's df_t is null (inference/0.1)
 	_oa(metrics, "df_model", _ej_def(_en("df_m"), kind == "xtreg_fe" ? "regressors plus absorbed levels (xtreg, fe e(df_m))" : ""), 2)
 	if (_isin(kind, ("areg", "xtreg_fe", "reghdfe", "ivreghdfe", "ppmlhdfe"))) {
@@ -951,7 +953,8 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 	// ---- specification ----
 	sample = _on()
 	n_missing = rows_input - n_complete
-	nsep = kind == "ppmlhdfe" ? _e("num_separated") : .
+	// feppml counts the rows dropped for separation in e(separated), ppmlhdfe in e(num_separated)
+	nsep = kind == "ppmlhdfe" ? _e(cmd == "feppml" ? "separated" : "num_separated") : .
 	n_other = rows_input - n_missing - (missing(n_used) ? N : n_used) - (missing(nsing) ? 0 : nsing) - (missing(nsep) ? 0 : nsep)
 	_oa(sample, "restriction", "null", 3)
 	// mi data hold the imputations as extra rows (or columns), so the rows in memory aren't the input
@@ -975,6 +978,8 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 	_er_opts2(opts, kind, survk, mlx, mi, vtype)
 
 	s = _eg("offset")
+	// feppml keeps exposure() by name in e(exposure) (ppmlhdfe posts e(offset) "ln(x)")
+	if (cmd == "feppml" & _eg("adjustment") == "exposure" & _eg("exposure") != "") s = "ln(" + _eg("exposure") + ")"
 	spec = _on()
 	_oa(spec, "call", _ej_s(st_local("call")), 3)
 	// the command inside a prefix: svy and bootstrap keep it in e(command), mi estimate in e(cmdline)
@@ -1049,7 +1054,14 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 		_oa(num, "iterative", "true", 4)
 		_oa(num, "algorithm", ((_eg("opt") == "irls" | kind == "ppmlhdfe") ? _ej_s("irls") : (_eg("technique") != "" ? _ej_s(_eg("technique")) : "")), 4)
 		_oa(num, "iterations", _en("ic"), 4)
-		if (kind == "ppmlhdfe") _oa(num, "fixef_iterations", _ej_def(_en("ic2"), "reghdfe iterations summed over the IRLS steps (ppmlhdfe e(ic2))"), 4)
+		if (kind == "ppmlhdfe" & cmd == "feppml") {
+			_oa(num, "fixef_iterations", _ej_def(_en("inner_iterations"), "fixed-effect solver iterations summed over the IRLS steps (feppml e(inner_iterations))"), 4)
+			_oa(num, "fixef_algorithm", (_eg("fe_method") != "" ? _ej_s(_eg("fe_method")) : ""), 4)
+			_oa(num, "preconditioner", (_eg("fe_preconditioner") != "" ? _ej_s(_eg("fe_preconditioner")) : ""), 4)
+			_oa(num, "step_halvings", _en("step_halvings"), 4)
+			_oa(num, "threads", _en("feppml_threads"), 4)
+		}
+		else if (kind == "ppmlhdfe") _oa(num, "fixef_iterations", _ej_def(_en("ic2"), "reghdfe iterations summed over the IRLS steps (ppmlhdfe e(ic2))"), 4)
 		_oa(num, "converged", missing(conv_ok) ? "" : _ej_b(conv_ok), 4)
 	}
 
@@ -1167,7 +1179,13 @@ void _er_opts2(struct erobj scalar opts, string scalar kind, real scalar survk, 
 	real scalar mi, string scalar vtype)
 {
 	string scalar s
-	if (kind == "ppmlhdfe") {
+	if (kind == "ppmlhdfe" & st_local("cmd") == "feppml") {
+		// feppml: the same separation methods (its ir is ppmlhdfe's relu), fereg's tolerance names
+		_oa(opts, "separation", _ej_sa(_er_sub(tokens(_eg("separation")), "ir", "relu")), 3)
+		_oa(opts, "tolerance", _en("feppml_requested_tolerance"), 3)
+		_oa(opts, "max_iterations", _en("feppml_iterate"), 3)
+	}
+	else if (kind == "ppmlhdfe") {
 		// e(separation) as a list; ppmlhdfe's ir is relu (its help file)
 		_oa(opts, "separation", _ej_sa(_er_sub(tokens(_eg("separation")), "ir", "relu")), 3)
 		_oa(opts, "tolerance", _en("tolerance"), 3)
@@ -1211,7 +1229,8 @@ void _er_profiles(string rowvector profiles, string rowvector messages, string s
 		if (lv >= 3 & iv) profiles = profiles, "iv/0.1"
 		if (lv >= 3 & _isin(kind, ("areg", "xtreg_fe", "reghdfe", "ivreghdfe"))) profiles = profiles, "linear-fe/0.1"
 		if (lv >= 4 & ml & !missing(conv_ok)) profiles = profiles, "glm/0.1"
-		if (lv >= 4 & kind == "ppmlhdfe" & !missing(conv_ok)) profiles = profiles, "ppmlhdfe/0.1"
+		// ppmlhdfe/0.1 is ppmlhdfe's own profile: feppml fits the same model, but claims glm/0.1 only
+		if (lv >= 4 & kind == "ppmlhdfe" & st_local("cmd") == "ppmlhdfe" & !missing(conv_ok)) profiles = profiles, "ppmlhdfe/0.1"
 		if (lv >= 3 & kind == "clogit") profiles = profiles, "conditional-logit/0.1"
 		if (lv >= 3 & survk) profiles = profiles, "survival/0.1"
 		if (lv >= 4 & mixedk & !missing(conv_ok)) profiles = profiles, "mixed/0.1"
@@ -1253,7 +1272,7 @@ void _er_metrics1(struct erobj scalar metrics, string scalar kind, string scalar
 		if (kind == "glm" | kind == "ppmlhdfe") _oa(metrics, "deviance", _en("deviance"), 2)
 		else _oa(metrics, "deviance", _ej_def(_ej_nx(gofd), "Stata estat gof, Deviance goodness-of-fit (r(chi2_d))"), 2)
 		_oa(metrics, "pseudo_r2", _ej_def(_en("r2_p"), kind == "ppmlhdfe" ? "1 - ll/ll_0, ll_0 FE-only" : ""), 2)
-		if (kind == "ppmlhdfe") _oa(metrics, "n_separated", _en("num_separated"), 2)
+		if (kind == "ppmlhdfe") _oa(metrics, "n_separated", _en(cmd == "feppml" ? "separated" : "num_separated"), 2)
 		if (!missing(_e("N_cds"))) _oa(metrics, "n_completely_determined", _ej_n(_e("N_cds") + _e("N_cdf")), 2)
 		_oa(metrics, "alpha", _en("alpha"), 2)
 		_oa(metrics, "aic", _ej_def(_en("aic"), "(-2 log_lik + 2 K) / N, per observation (Stata glm)"), 2)
@@ -1301,7 +1320,7 @@ void _er_ssc(string scalar conv, string scalar formula, string scalar kcounts, s
 	else if (kind == "xtreg_re") conv = "stata xtreg"
 	else if (mixedk) formula = _isin(vtype, ("oim", "opg", "eim")) ? "none" : (vtype == "kenward_roger" ? "Kenward-Roger adjustment of the REML vcov (mixed e(V_df))" : "")
 	else if (mlx) {
-		if (kind == "ppmlhdfe") conv = "ppmlhdfe"
+		if (kind == "ppmlhdfe") conv = cmd
 		formula = _isin(vtype, ("oim", "opg", "eim")) ? "none" : (vtype == "HC0" ? "N/(N-1)" : (vtype == "CRV1" ? "G/(G-1)" : ""))
 	}
 	// mi: Rubin's rules over the imputations' vcovs, each with its command's correction
@@ -1318,7 +1337,7 @@ struct erobj scalar _er_prov(string scalar cmd, string scalar vcmd, string scala
 	string rowvector software
 	string scalar src, s
 	prov = _on()
-	src = _isin(cmd, ("reghdfe", "ivreghdfe", "ivreg2", "ppmlhdfe", "fereg")) ? "SSC" : "Stata"
+	src = _isin(cmd, ("reghdfe", "ivreghdfe", "ivreg2", "ppmlhdfe", "fereg", "feppml")) ? "SSC" : "Stata"
 	software = _ej_o(("name", "version", "purl", "role", "source"), (_ej_s(vcmd),
 		(ver_cmd != "" ? _ej_s(ver_cmd) : _ej_s(strofreal(c("stata_version")))),
 		(src == "SSC" & ver_cmd != "" ? _ej_s("pkg:generic/" + cmd + "@" + ver_cmd) : ""), _ej_s("estimator"), _ej_s(src)))

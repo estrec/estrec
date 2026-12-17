@@ -7,7 +7,10 @@
   fereg's solver route, tolerance, iteration limit, threads and `dof()`, and noting a
   Cameron-Gelbach-Miller eigenvalue adjustment in the vcov's formula. Tested against reghdfe on
   the same models (clustered; aweights with robust) in Stata 18 and 19: equal estimates and SEs
-  (1e-8), absorbed df, levels and singletons. `feppml` is not mapped yet.
+  (1e-8), absorbed df, levels and singletons.
+- Stata: `feppml` (fereg's PPML) through the ppmlhdfe mapping with its own e() names
+  (inference/0.1 + glm/0.1; not ppmlhdfe/0.1). Same estimates, SEs, deviance and
+  log-likelihoods as ppmlhdfe in Stata 18 and 19, clustered and with exposure().
 - Python: `estrec.from_statsmodels()` also writes OLS, WLS, GLS (inference/0.1), GLM and
   Logit, Probit, Poisson, NegativeBinomial (inference/0.1, glm/0.1); new
   `estrec.from_linearmodels()` writes PanelOLS, PooledOLS, AbsorbingLS (linear-fe/0.1 with

@@ -40,13 +40,14 @@ drops what it held. Options: `records()`, `labels()`, `locators()` (one per file
 | `xtreg, fe` | inference, linear-fe | the panel variable is the fixed effect; `xtset` in `specification.state` |
 | `xtreg, re` | inference | z tests, so no `df_residual` and `df_t` null |
 | `reghdfe` | inference, linear-fe | same record as `converters/reghdfe` |
-| `fereg` (Schmieder) | inference, linear-fe | fereg posts reghdfe's results, so the same record as `reghdfe` for the same model (estimates, SEs, absorbed df, levels and singletons equal in the tests), plus fereg's solver route (`e(fe_method)`, `e(fe_reduction)`, `e(fe_preconditioner)`, `e(fe_acceleration)`), tolerance, iteration limit, threads and `dof()`; a clustered vcov whose negative eigenvalues fereg zeroed says so in its formula. `feppml` isn't mapped yet (core record) |
+| `fereg` (Schmieder) | inference, linear-fe | fereg posts reghdfe's results, so the same record as `reghdfe` for the same model (estimates, SEs, absorbed df, levels and singletons equal in the tests), plus fereg's solver route (`e(fe_method)`, `e(fe_reduction)`, `e(fe_preconditioner)`, `e(fe_acceleration)`), tolerance, iteration limit, threads and `dof()`; a clustered vcov whose negative eigenvalues fereg zeroed says so in its formula. |
 | `ivregress` | inference, iv | without `small`, z tests (no `df_residual`); runs `estat firststage`, `overid` and `endogenous` (`noestat` skips them) |
 | `ivreg2` | inference, iv | as `ivregress` without `small`; first-stage tests with `first`/`ffirst`, C test with `endog()` |
 | `ivreghdfe` | inference, iv, linear-fe | |
 | `logit`, `logistic`, `probit`, `poisson`, `nbreg` | inference, glm | z tests (no `df_residual`); nbreg's `/lnalpha` with its interval and no test, as Stata shows it. After `poisson`, `estat gof`'s deviance and Pearson goodness-of-fit (the deviance equals `glm`'s); after `logit`, `logistic`, `probit`, its Pearson test over covariate patterns; `nbreg` reports no deviance |
 | `glm` | inference, glm | `glm, irls` stores no convergence flag, so only inference |
-| `ppmlhdfe` | inference, glm, ppmlhdfe | written from the profile's survey of the source; not yet run (ppmlhdfe isn't installed here) |
+| `ppmlhdfe` | inference, glm, ppmlhdfe | |
+| `feppml` (fereg's PPML) | inference, glm | the ppmlhdfe mapping with feppml's names: `e(df_resid)`, separated rows from `e(separated)`, tolerance and iteration limit from `e(feppml_*)`, inner iterations `e(inner_iterations)`, exposure from `e(exposure)`; no `nobs_full` (its `e(N_full)` counts rows before missing values). feppml folds `_cons` into the fixed effects (`o._cons`, so one more redundant level). Same estimates and SEs as ppmlhdfe in the tests; ppmlhdfe counts a separated all-zero level as singletons where feppml counts it as separated |
 | `clogit` | inference, conditional-logit | `vce(robust)` is clogit's cluster-robust vcov on the groups (it equals `vce(cluster` *group*`)`), recorded as CRV1 with no cluster count, since Stata posts none; clogit doesn't post the number of groups |
 | `stcox` | inference, survival | ties from `e(ties)`; runs `estat phtest, detail` (global and per term, against analysis time) |
 | `streg` | inference, survival | distribution from `e(cmd)`, metric from `e(frm2)`; shape or scale as posted (`e(aux_p)`, `e(gamma)`, `e(sigma)`, `e(kappa)`) |
@@ -57,7 +58,7 @@ drops what it held. Options: `records()`, `labels()`, `locators()` (one per file
 | `mi estimate:` | inference, mi | `e(b_mi)`, `e(V_mi)`; each row's t test on its own `df` (`e(df_mi)`) and `mi` (W, B, RVI, FMI, df, relative efficiency); `df_t` null; no model profile; `imputation()` gives the imputation method, which Stata doesn't keep (mi/0.1 expects it) |
 | anything else with `e(b)`, `e(V)` | none | core fields only |
 
-Tested with Stata 18 MP and Stata 19 MP, reghdfe 6.13.1, fereg 0.6.8, ivreg2 4.1.12 and ivreghdfe 1.1.4
+Tested with Stata 18 MP and Stata 19 MP, reghdfe 6.13.1, ppmlhdfe, fereg 0.6.8, ivreg2 4.1.12 and ivreghdfe 1.1.4
 (`tests/test_stata.py`: each command at every disclosure level validates with no warnings
 and reproduces Stata's results table, including where it shows no test). estrec records what Stata reports, under the
 record's name for it, and does not compute statistics of its own: `nobs` is `e(N)`, which

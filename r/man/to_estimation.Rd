@@ -4,6 +4,7 @@
 \alias{to_estimation.fixest_multi}
 \alias{to_estimation.lm}
 \alias{to_estimation.glm}
+\alias{to_estimation.clogit}
 \alias{to_estimation.list}
 \alias{to_estimation.default}
 \alias{is_estimation_record}
@@ -35,11 +36,20 @@ to_estimation(fit, ...)
   identifying = TRUE, digest = NULL, level = NULL, purpose = NULL, program = NULL,
   data_info = NULL, ...)
 
+\method{to_estimation}{clogit}(fit, data = NULL, conf_level = 0.95, tests = NULL,
+  title = NULL, notes = NULL, tags = NULL, publication = NULL, call = TRUE,
+  identifying = TRUE, digest = NULL, level = NULL, purpose = NULL, program = NULL,
+  data_info = NULL, ...)
+
 is_estimation_record(x)
 }
 \arguments{
 \item{fit}{a fitted model: a \code{fixest} \code{feols} (OLS or IV), \code{feglm} or \code{fepois} fit, or a \code{fixest_multi};
-an \code{lm} or \code{glm} fit (not a matrix response or \code{MASS::glm.nb}); or a list of them.}
+an \code{lm} or \code{glm} fit (not a matrix response or \code{MASS::glm.nb}); a
+\code{survival::clogit} fit (\code{conditional-logit/0.1}: the groups are the \code{strata()}
+variables; R keeps all-0 and all-1 groups in \code{n}, so \code{drop_uninformative} is false; with
+\code{robust = TRUE} or \code{cluster()} the default vcov is coxph's sandwich, HC0 or CRV0, with
+no small-sample factor, and the model-based one follows); or a list of them.}
 \item{data}{the data the model was fitted on, to split sample drops by reason (missing,
 non-finite, zero weights, singletons and, for GLMs, separated). By default it is recovered from the fit's call
 environment; without it, drops are recorded as \code{other}.}

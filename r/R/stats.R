@@ -183,17 +183,22 @@ to_estimation.glm <- function(fit, data = NULL, vcov = NULL, conf_level = 0.95,
   rec$provenance <- provenance
   if (!is.null(publication)) rec$publication <- publication
   rec <- .est_at_level(rec, level, purpose)
-  if (!is.null(tests)) {
-    exprs <- tests_expr
-    one <- !is.list(tests) || is.data.frame(tests) || inherits(tests, "htest") ||
-      !is.null(tests[["stat", exact = TRUE]]) || !is.null(tests[["name", exact = TRUE]])
-    if (one) { tests <- list(tests); exprs <- list(exprs) }
-    else exprs <- if (is.call(exprs) && identical(exprs[[1L]], quote(list))) as.list(exprs)[-1L]
-                  else vector("list", length(tests))
-    for (i in seq_along(tests))
-      rec <- .est_add_test(rec, tests[[i]], exprs[[i]], tests_env)
-  }
+  rec <- .st_user_tests(rec, tests, tests_expr, tests_env)
   .est_add_digest(rec, digest)
+}
+
+# The tests = argument: one test, or a list of them, added as postestimation tests
+.st_user_tests <- function(rec, tests, tests_expr, tests_env) {
+  if (is.null(tests)) return(rec)
+  exprs <- tests_expr
+  one <- !is.list(tests) || is.data.frame(tests) || inherits(tests, "htest") ||
+    !is.null(tests[["stat", exact = TRUE]]) || !is.null(tests[["name", exact = TRUE]])
+  if (one) { tests <- list(tests); exprs <- list(exprs) }
+  else exprs <- if (is.call(exprs) && identical(exprs[[1L]], quote(list))) as.list(exprs)[-1L]
+                else vector("list", length(tests))
+  for (i in seq_along(tests))
+    rec <- .est_add_test(rec, tests[[i]], exprs[[i]], tests_env)
+  rec
 }
 
 # R names a factor's dummy by pasting the variable and level ("fb"); the fit's xlevels say

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Conditional logit in R and Python, as Stata's `clogit` already was. R:
+  `to_estimation()` on a `survival::clogit` fit (exact, Breslow or Efron likelihood; groups
+  from `strata()`; all-0 and all-1 groups kept in `n`, so `drop_uninformative: false`; with
+  `robust`/`cluster()` coxph's sandwich as HC0 or CRV0, then `naive.var`; summary()'s LR, Wald
+  and score tests). Python: `estrec.from_statsmodels()` on a `ConditionalLogit` fit (dropped
+  groups and rows counted, null log-likelihood evaluated at zero); other statsmodels models
+  raise NotImplementedError. Both claim `inference/0.1` and `conditional-logit/0.1`, and
+  their estimates match on the same data (tests/test_statsmodels.py runs R).
 - Site: a documentation page at estrec.org/docs/ (records and collections from each tool,
   viewing, tables, checking and sharing, disclosure levels), linked first under Reference
   with the record viewer. Tool tabs remember the tool picked across both pages.

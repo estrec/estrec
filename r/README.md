@@ -2,9 +2,10 @@
 
 Writes fitted models as estrec records: one JSON file per model, holding what was
 estimated, what came out, and how and where it ran. Version 0.1 writes base R **lm** and
-**glm** fits and **fixest** fits:
+**glm** fits, **fixest** fits:
 `feols` (OLS and IV) and `feglm`/`fepois` (GLMs), with or without fixed effects, including
-multiple estimations (`c(y1, y2)`, `csw()`, `split`, `fsplit`, `subset`). MIT.
+multiple estimations (`c(y1, y2)`, `csw()`, `split`, `fsplit`, `subset`), and conditional logit
+fits from **survival::clogit**. MIT.
 
 ```r
 # install.packages("remotes")
@@ -79,6 +80,25 @@ rows outside `subset` (needs the data, which glm keeps and lm's is found in the 
 environment). Aliased terms are `dropped: "collinear"`. A quasi family is its base distribution
 with `quasi: true`; binomial weights are recorded as `frequency`, other weights as `analytic`.
 Not written yet: matrix responses (`mlm`) and `MASS::glm.nb`.
+
+## Conditional logit (survival::clogit)
+
+```r
+library(survival)
+m <- clogit(case ~ x1 + x2 + strata(set), data)
+write_estimation(m, "m.estrec.json")
+```
+
+Records claim `inference/0.1` and `conditional-logit/0.1`. The groups are the `strata()`
+variables. R keeps groups whose outcomes are all 0 or all 1 in `n` (Stata's `clogit` and
+statsmodels drop them, with the same estimates), so `drop_uninformative` is false and `nobs`
+can be larger than theirs. `likelihood` is `exact` (the default, as in Stata), `breslow`
+(`method = "approximate"`) or `efron`. The default vcov is `fit$var`: the inverse observed
+information, or with `robust = TRUE` or `cluster()` coxph's sandwich (HC0 per row, CRV0 on the
+clusters: no small-sample factor, where Stata's clogit uses N/(N-1) or G/(G-1)), followed by the
+model-based `naive.var`. Tests are `summary()`'s likelihood-ratio, Wald and score tests; metrics
+add the number of groups, events, the log-likelihood and its value at zero, and
+`structures.groups` gives the group sizes and whether any group has several positive outcomes.
 
 ## PROCESS
 

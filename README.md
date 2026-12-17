@@ -66,6 +66,19 @@ recs = ef.from_pyfixest(fits, data)         # a multiple estimation: {model name
 `data` is the frame you fitted on (for the missing-value and singleton counts). OLS `feols`
 fits, with or without fixed effects; pyfixest isn't a dependency of estrec.
 
+## From statsmodels
+
+```python
+from statsmodels.discrete.conditional_models import ConditionalLogit
+
+fit = ConditionalLogit.from_formula("case ~ 0 + x1 + x2", groups="set", data=data).fit()
+ef.write(ef.from_statsmodels(fit, data, groups="set"), "fit.estrec.json")
+```
+
+So far `ConditionalLogit` fits (`conditional-logit/0.1`); other statsmodels models raise
+NotImplementedError. statsmodels keeps the groups as an array: name them with `groups=`, or
+pass `data` holding that column. statsmodels isn't a dependency of estrec.
+
 Records and collections print as a summary (the `estrec show` view), not as JSON: evaluate
 `rec` or `coll` in a session to see the estimates or the side-by-side table. They are plain
 `dict`s otherwise; `rec.json()` gives the JSON text.

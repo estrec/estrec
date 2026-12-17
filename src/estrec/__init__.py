@@ -104,6 +104,7 @@ __all__ = [
     "decode_nonfinite",
     "fields_above",
     "from_pyfixest",
+    "from_statsmodels",
     "glance",
     "glance_table",
     "identifying_paths",
@@ -173,3 +174,12 @@ def from_pyfixest(fit, data, **kwargs):
     from .pyfixest import from_pyfixest as _from_pyfixest
 
     return _from_pyfixest(fit, data, **kwargs)
+
+
+@returning(as_any)
+def from_statsmodels(fit, data=None, **kwargs):
+    """The estrec record for a statsmodels fit (so far: ConditionalLogit). See
+    `estrec.statsmodels`; needs statsmodels, which estrec does not install."""
+    from .statsmodels import from_statsmodels as _from_statsmodels
+
+    return _from_statsmodels(fit, data, **kwargs)

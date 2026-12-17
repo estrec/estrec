@@ -64,6 +64,14 @@ statsmodels' `ConditionalLogit.fit` documents `mle_retvals`, but its `Conditiona
 keep it, so the convergence flag is lost; R's `coxph` only warns ("Ran out of iterations and did
 not converge"). That's why convergence isn't required here, unlike [`glm/0.1`](glm.md).
 
+## Writers
+
+Stata (`clogit`), R (`to_estimation()` on a `survival::clogit` fit) and Python
+(`estrec.from_statsmodels()` on a `ConditionalLogit` fit) write records that claim this profile.
+R's robust and clustered variances are coxph's sandwich with no small-sample factor (`HC0`,
+`CRV0`); Stata's `vce(robust)` clusters on the groups with G/(G-1) (`CRV1`). SAS `PROC LOGISTIC`
+with `STRATA`, SPSS `COXREG` with strata and `xtlogit, fe` aren't written yet.
+
 ## Example
 
 [`schema/examples/conditional-logit.estrec.json`](../../schema/examples/conditional-logit.estrec.json):

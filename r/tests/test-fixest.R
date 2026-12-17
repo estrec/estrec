@@ -279,6 +279,39 @@ g0 <- fepois(cnt_l ~ z | id, d); gl <- fepois(cnt_l ~ z | id, d, lean = TRUE)
 rl <- to_estimation(gl, data = d, call = FALSE); check(rl, "lean_pois")
 same_but(to_estimation(g0, data = d, call = FALSE), rl)
 
+# fepois with one FE per choice set and one choice in each: the conditional logit
+# (conditional_logit = TRUE adds conditional-logit/0.1 with route poisson_fe)
+if (requireNamespace("survival", quietly = TRUE)) {
+  set.seed(11); G <- 80; J <- 4
+  cs <- data.frame(set = rep(seq_len(G), each = J), a = rnorm(G * J), b = rnorm(G * J))
+  u <- cs$a - 0.5 * cs$b - log(-log(runif(G * J)))
+  cs$ch <- as.integer(ave(u, cs$set, FUN = function(v) v == max(v)))
+  cs$ch[cs$set == 5] <- 0L   # a set where nothing was chosen: dropped as separated
+  pf <- fepois(ch ~ a + b | set, cs, vcov = "iid", ssc = ssc(adj = FALSE))
+  suppressPackageStartupMessages(library(survival))
+  cl <- clogit(ch ~ a + b + strata(set), cs)
+  r <- to_estimation(pf, conditional_logit = TRUE)
+  check(r, "fepois_clogit")
+  stopifnot(identical(r$meta$profiles, I(c("inference/0.1", "glm/0.1", "conditional-logit/0.1"))),
+            r$meta$estimator$distribution == "poisson", identical(r$specification$groups, I("set")),
+            r$specification$options$route == "poisson_fe", r$specification$options$likelihood == "exact",
+            isTRUE(r$specification$options$drop_uninformative),
+            identical(r$structures$groups$multiple_positive, FALSE), r$structures$groups$n == G - 1,
+            r$metrics$n_groups == G - 1, r$metrics$n_events == G - 1,
+            r$metrics$n_dropped_uninformative == J, r$metrics$n_groups_dropped == 1,
+            any(vapply(r$meta$messages, function(m) m$code == "poisson_fe_conditional_logit", NA)))
+  eq(sapply(r$parameters, `[[`, "estimate"), coef(cl), 1e-6)
+  eq(sapply(r$parameters, `[[`, "std_error"), sqrt(diag(vcov(cl))), 1e-5)   # model-based, without fixest's K factor
+  eq(r$metrics$log_lik + r$metrics$n_groups, cl$loglik[2], 1e-8)
+  # without the flag, a plain Poisson GLM record
+  stopifnot(!"conditional-logit/0.1" %in% to_estimation(pf)$meta$profiles)
+  # two positives in a set: not the conditional logit, so the claim is refused
+  cs$ch[cs$set == 7] <- 1L
+  bad <- try(to_estimation(fepois(ch ~ a + b | set, cs), conditional_logit = TRUE), silent = TRUE)
+  stopifnot(inherits(bad, "try-error"), grepl("exactly one positive", bad))
+  stopifnot(inherits(try(to_estimation(feols(ch ~ a | set, cs), conditional_logit = TRUE), silent = TRUE), "try-error"))
+}
+
 # Unsupported fits fail clearly
 stopifnot(inherits(try(to_estimation(fenegbin(cnt ~ x | id, d)), silent = TRUE), "try-error"),
           inherits(try(to_estimation(nls(y ~ a * x, d, start = list(a = 1))), silent = TRUE), "try-error"))

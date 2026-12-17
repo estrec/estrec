@@ -24,7 +24,7 @@ to_estimation(fit, ...)
 \method{to_estimation}{fixest}(fit, data = NULL, vcov = NULL, conf_level = 0.95,
   tests = NULL, title = NULL, notes = NULL, tags = NULL, publication = NULL, call = TRUE,
   identifying = TRUE, digest = NULL, level = NULL, purpose = NULL, program = NULL,
-  data_info = NULL, ...)
+  data_info = NULL, conditional_logit = FALSE, ...)
 
 \method{to_estimation}{lm}(fit, data = NULL, vcov = NULL, conf_level = 0.95,
   tests = NULL, title = NULL, notes = NULL, tags = NULL, publication = NULL, call = TRUE,
@@ -91,6 +91,12 @@ error. Whether the record meets them is for the validator: \code{estrec validate
 \code{openssl} is installed.}
 \item{digest}{write \code{meta.core_digest} (spec 7.2). By default it is written when the
 \code{openssl} package is installed; \code{TRUE} requires it, \code{FALSE} leaves it out.}
+\item{conditional_logit}{for a \code{fepois} fit with one fixed effect (the groups, e.g. choice
+sets) and exactly one positive 0/1 outcome in every group left: also claim
+\code{conditional-logit/0.1} (route \code{poisson_fe}), whose estimates these are. Checked on the
+estimation sample; an error otherwise. The log-likelihood stays Poisson's (the conditional one is
+\code{log_lik + n_groups}), and fixest's default \code{ssc()} counts the group effects in K:
+\code{ssc(adj = FALSE)} gives the conditional logit's model-based standard errors.}
 \item{x}{an object.}
 \item{...}{passed to methods.}
 }

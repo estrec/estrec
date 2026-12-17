@@ -100,6 +100,21 @@ model-based `naive.var`. Tests are `summary()`'s likelihood-ratio, Wald and scor
 add the number of groups, events, the log-likelihood and its value at zero, and
 `structures.groups` gives the group sizes and whether any group has several positive outcomes.
 
+### Conditional logit estimated as Poisson (fixest `fepois`)
+
+```r
+f <- fepois(chosen ~ price + quality | choice_set, d, vcov = "iid", ssc = ssc(adj = FALSE))
+write_estimation(f, "f.estrec.json", conditional_logit = TRUE)
+```
+
+With one fixed effect per choice set and exactly one chosen alternative in each, Poisson gives
+the conditional logit's estimates. `conditional_logit = TRUE` checks that on the estimation
+sample (an error otherwise) and adds `conditional-logit/0.1` with `route: "poisson_fe"`, the
+groups and their counts, beside `glm/0.1`. fixest's default `ssc()` counts every choice set in
+K, which inflates model-based SEs when sets are small; `ssc(adj = FALSE)` gives
+`survival::clogit`'s. `log_lik` stays Poisson's: the conditional log-likelihood is
+`log_lik + n_groups`.
+
 ## PROCESS
 
 `record_process()` records a run of PROCESS (Andrew F. Hayes's macro for mediation,

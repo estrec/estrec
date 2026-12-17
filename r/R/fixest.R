@@ -21,10 +21,13 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
                                  tests = NULL, title = NULL, notes = NULL, tags = NULL,
                                  publication = NULL, call = TRUE, identifying = TRUE,
                                  digest = NULL, level = NULL, purpose = NULL, program = NULL,
-                                 data_info = NULL, ...) {
+                                 data_info = NULL, conditional_logit = FALSE, ...) {
   tests_expr <- substitute(tests); tests_env <- parent.frame()
   level <- .est_resolve_level(level, purpose)
   is_glm <- fit$method %in% c("feglm", "fepois")
+  # Poisson with one FE per group and one positive outcome per group is the conditional logit:
+  # checked on the estimation sample before the record claims it (conditional-logit/0.1)
+  clogit <- if (isTRUE(conditional_logit)) .fx_clogit(fit)
   if (!is_glm && fit$method != "feols")
     stop("estrec writes feols, feglm and fepois fits; ", fit$method, " isn't supported yet",
          call. = FALSE)
@@ -164,8 +167,20 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
     provenance$execution <- list(invocation = list(argv = I(commandArgs())))
   }
 
+  if (!is.null(clogit)) {
+    spec$groups <- I(clogit$group)
+    spec$options$likelihood <- "exact"
+    spec$options$drop_uninformative <- TRUE
+    spec$options$route <- "poisson_fe"
+    metrics$n_groups <- clogit$n_groups
+    metrics$n_events <- clogit$n_events
+    metrics$n_dropped_uninformative <- sample$dropped$separated
+    metrics$n_groups_dropped <- clogit$n_groups_dropped
+    metrics <- .est_compact(metrics)
+    structures$groups <- clogit$structure
+  }
   profiles <- c("inference/0.1", if (is_glm) "glm/0.1", if (has_fe && !is_glm) "linear-fe/0.1",
-                if (is_iv) "iv/0.1")
+                if (is_iv) "iv/0.1", if (!is.null(clogit)) "conditional-logit/0.1")
   estimator <- if (is_glm) .fx_glm_estimator(fit)
                else list(family = "linear", method = if (is_iv) "2sls" else "ols")
   meta <- .est_compact(list(
@@ -190,6 +205,11 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
     messages <- c(messages, list(list(level = "info", code = "collinear", source = "fixest",
                   message = paste("collinear terms dropped:", paste(collinear, collapse = ", ")))))
   messages <- c(messages, attr(iv_tests, "messages"))
+  if (!is.null(clogit))
+    messages <- c(messages, list(list(level = "info", code = "poisson_fe_conditional_logit", source = "estrec",
+      message = paste0("Poisson with one fixed effect per ", clogit$group, " and one positive outcome in each: ",
+                       "the conditional logit's estimates. log_lik is Poisson's (the conditional one is log_lik + n_groups), ",
+                       "and fixest's ssc() may count the group effects in K (ssc(adj = FALSE) gives the conditional logit's model-based SEs)"))))
   if (length(messages)) meta$messages <- messages
 
   rec <- list(schema = "estrec/0.1", meta = meta, specification = spec, metrics = metrics,
@@ -549,4 +569,37 @@ to_estimation.fixest <- function(fit, data = NULL, vcov = NULL, conf_level = 0.9
   }
   if (!setequal(alive, .fx_obs(fit))) return(NULL)
   list(separated = length(sep), singletons = length(sgl))
+}
+
+# The conditional-logit check for fepois (conditional_logit = TRUE): a Poisson fit with exactly
+# one fixed effect, no weights, a 0/1 outcome and one positive outcome in every group left
+.fx_clogit <- function(fit) {
+  fam <- tryCatch(fit$family$family, error = function(e) NULL)
+  if (!(identical(fit$method, "fepois") || identical(fam, "poisson")))
+    stop("conditional_logit = TRUE is for fepois fits (Poisson with group fixed effects)", call. = FALSE)
+  if (length(fit$fixef_vars) != 1L)
+    stop("conditional_logit = TRUE needs exactly one fixed effect, the groups (choice sets)", call. = FALSE)
+  if (!is.null(fit$call$weights))
+    stop("conditional_logit = TRUE: with weights, Poisson isn't the conditional logit", call. = FALSE)
+  if (!is.null(fit$slope_flag) && any(fit$slope_flag != 0))
+    stop("conditional_logit = TRUE: varying slopes aren't group fixed effects", call. = FALSE)
+  y <- fit$y
+  g <- fit$fixef_id[[1]]
+  if (is.null(y) || is.null(g) || length(y) != length(g))
+    stop("can't read the outcome and groups from the fit", call. = FALSE)
+  if (!all(y %in% c(0, 1)))
+    stop("conditional_logit = TRUE needs a 0/1 outcome", call. = FALSE)
+  pos <- tabulate(g[y == 1], nbins = max(g))
+  size <- tabulate(g, nbins = max(g))
+  bad <- sum(size > 0 & pos != 1)
+  if (bad)
+    stop(sprintf("conditional_logit = TRUE: %d of the %s groups left don't have exactly one positive outcome, so Poisson isn't the conditional logit",
+                 bad, fit$fixef_vars), call. = FALSE)
+  size <- size[size > 0]
+  removed <- fit$fixef_removed[[1]]
+  list(group = fit$fixef_vars, n_groups = length(size), n_events = as.integer(sum(y)),
+       n_groups_dropped = length(removed),
+       structure = list(kind = "object", n = length(size),
+                        size = list(min = min(size), mean = mean(size), max = max(size)),
+                        multiple_positive = FALSE))
 }

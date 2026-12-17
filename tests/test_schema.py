@@ -363,3 +363,22 @@ def test_tests_section():
     bad = copy.deepcopy(rec)
     bad["tests"] = [t for t in bad["tests"] if t["category"] != "model_fit"]
     assert errors(p, bad)  # sem/0.1 requires the model chi-square
+
+
+def test_conditional_logit_poisson_fe_route():
+    """route poisson_fe is allowed only with drop_uninformative true and multiple_positive false."""
+    import estrec as ef
+
+    rec = json.loads((ROOT / "schema/examples/conditional-logit.estrec.json").read_text())
+    ok = copy.deepcopy(rec)
+    ok["specification"]["options"]["route"] = "poisson_fe"
+    assert not [i for i in ef.validate(ok) if i.level == "error"]
+    multi = copy.deepcopy(ok)
+    multi["structures"]["groups"]["multiple_positive"] = True
+    assert [i for i in ef.validate(multi) if i.level == "error"]
+    kept = copy.deepcopy(ok)
+    kept["specification"]["options"]["drop_uninformative"] = False
+    assert [i for i in ef.validate(kept) if i.level == "error"]
+    nogroups = copy.deepcopy(ok)
+    del nogroups["structures"]["groups"]
+    assert [i for i in ef.validate(nogroups) if i.level == "error"]

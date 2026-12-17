@@ -14,12 +14,46 @@ estimates the group effects and has the incidental-parameters bias: those record
 [`glm/0.1`](glm.md). Choice-model front ends with the same likelihood (Stata `cmclogit`,
 `asclogit`; R `mlogit`) were not surveyed.
 
+### Estimated as Poisson with group fixed effects
+
+With exactly one positive outcome in each group (a choice among alternatives, a matched case
+with its controls), Poisson regression with one fixed effect per group has the same estimates
+as the conditional logit, and its model-based variance is the conditional logit's: concentrating
+out the group effects leaves the multinomial (conditional) likelihood (Ted, 2026-12-17). Such
+a record keeps the estimator that ran (`meta.estimator` a Poisson GLM, claiming `glm/0.1`) and
+also claims this profile with `specification.options.route: "poisson_fe"`. Then:
+
+- `specification.groups` is the fixed effect, the only one;
+- `likelihood` is `exact`, and `drop_uninformative` is true: groups with no positive outcome
+  are dropped as separated (fixest, ppmlhdfe), as Stata and statsmodels drop them;
+- `structures.groups` is required, with `multiple_positive: false`: every group left has
+  exactly one positive outcome, and the outcome is 0/1. Writers add the claim only when asked,
+  and check this on the estimation sample first, refusing otherwise. With several positives in
+  a group, Poisson with group effects is no longer the conditional logit.
+
+Two numbers differ from a conditional-logit tool's although the model is the same:
+
+- **Variance.** The Hessian is the conditional logit's, but the Poisson tool's small-sample
+  factor may count the group effects: fixest's default `ssc()` multiplies the model-based
+  variance by (N − 1)/(N − K) with K including every group, which with many small groups
+  inflates it a lot (four alternatives per group: about 4/3). `vcov = "iid", ssc = ssc(adj =
+  FALSE)` gives the conditional logit's (checked against `survival::clogit`); `fixef.K =
+  "none"` still leaves (N − 1)/(N − K) with K the regressors. Robust and clustered variances follow the
+  Poisson tool's conventions too (fixest clusters on the first fixed effect by default). The
+  vcov's `ssc` says which factor was applied.
+- **Log-likelihood.** `metrics.log_lik` is the tool's Poisson log-likelihood. With one
+  positive outcome per group it is the conditional log-likelihood minus one per group, so the
+  conditional one is `log_lik + n_groups`; writers record the tool's value, not this sum.
+`route` is `conditional_mle` (or absent) for the conditional-likelihood tools above.
+
 ## Requirements
 
 - `specification.groups`: the grouping the likelihood conditions on.
 - `specification.options.likelihood`: `exact`, or R's tied-event approximations `breslow`
   and `efron`.
 - `specification.options.drop_uninformative`: whether all-0 and all-1 groups were dropped.
+- With `specification.options.route: "poisson_fe"`: `drop_uninformative` true and
+  `structures.groups.multiple_positive` false (above).
 - `estimate`, `std_error` and `p_value` on every row that isn't dropped.
 - `metrics.nobs`.
 - A default vcov with `type` and `ssc.convention`.
@@ -46,6 +80,7 @@ is vocabulary only (below).
 | `specification.groups` | `group()`, `e(group)` | panel variable, `e(ivar)` | `strata()` term | `groups` |
 | `options.likelihood` | exact | exact | `method` (`"exact"`) | exact |
 | `options.drop_uninformative` | true | true | false | true (warning) |
+| `options.route` | `conditional_mle` | `conditional_mle` | `conditional_mle` | `conditional_mle` |
 | `options.optimizer` | `technique()` (`nr`) | `technique()` | Newton-Raphson | `fit(method=)` (`"BFGS"`) |
 | `metrics.nobs` | `e(N)` | `e(N)` | `n` | `nobs` |
 | `metrics.n_groups` | — | `e(N_g)` | strata (not stored) | `n_groups` |
@@ -67,7 +102,9 @@ not converge"). That's why convergence isn't required here, unlike [`glm/0.1`](g
 ## Writers
 
 Stata (`clogit`), R (`to_estimation()` on a `survival::clogit` fit) and Python
-(`estrec.from_statsmodels()` on a `ConditionalLogit` fit) write records that claim this profile.
+(`estrec.from_statsmodels()` on a `ConditionalLogit` fit) write records that claim this profile,
+and R's fixest writer does for a `fepois` fit with `to_estimation(fit, conditional_logit = TRUE)`
+(route `poisson_fe`).
 R's robust and clustered variances are coxph's sandwich with no small-sample factor (`HC0`,
 `CRV0`); Stata's `vce(robust)` clusters on the groups with G/(G-1) (`CRV1`). SAS `PROC LOGISTIC`
 with `STRATA`, SPSS `COXREG` with strata and `xtlogit, fe` aren't written yet.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- conditional-logit/0.1: a Poisson fit with one fixed effect per group may claim the profile
+  with `specification.options.route: "poisson_fe"` when every group left has exactly one
+  positive 0/1 outcome (schema: `drop_uninformative` true and `structures.groups` with
+  `multiple_positive: false`); the profile page says why the variance and log-likelihood
+  differ from a conditional-logit tool's (fixest's ssc counts the group effects; Poisson's
+  log-likelihood is the conditional one minus one per group). R: `to_estimation(fit,
+  conditional_logit = TRUE)` for `fepois` checks the sample and adds the claim, the groups and
+  their counts; it refuses otherwise. Tested against `survival::clogit` (Ted, 2026-12-17).
 - Stata: `estrec write` after `fereg` (Schmieder's, 0.6.8) writes an inference/0.1 +
   linear-fe/0.1 record through the reghdfe mapping (fereg posts reghdfe's results), adding
   fereg's solver route, tolerance, iteration limit, threads and `dof()`, and noting a

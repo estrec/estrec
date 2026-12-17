@@ -3,7 +3,7 @@
   "$id": "https://estrec.org/schema/profiles/conditional-logit-0.1.json",
   "title": "conditional-logit/0.1",
   "x-license": "CC0-1.0",
-  "description": "Profile for conditional (fixed-effects) logit: the likelihood conditional on the number of positive outcomes in each group, so the group effects drop out and are never estimated. Stata clogit and xtlogit, fe; R survival::clogit; Python statsmodels ConditionalLogit (survey 2026-10-25, spec/profiles/conditional-logit.md). Requires specification.groups; specification.options.likelihood (exact, or R's breslow/efron approximations) and drop_uninformative (Stata and statsmodels drop groups whose outcomes are all 0 or all 1, R keeps them, which changes nobs); estimate, std_error and p_value on every row that isn't dropped; metrics.nobs; and a default vcov with type and ssc.convention. metrics.log_lik and structures.groups are expected, and n_groups when the tool reports one (Stata clogit doesn't); convergence is vocabulary only, since statsmodels doesn't keep it and R only warns. Not for unconditional FE logit (fixest feglm, pyfixest feglm, bife), which estimates the group effects: those records claim glm/0.1.",
+  "description": "Profile for conditional (fixed-effects) logit: the likelihood conditional on the number of positive outcomes in each group, so the group effects drop out and are never estimated. Stata clogit and xtlogit, fe; R survival::clogit; Python statsmodels ConditionalLogit (survey 2026-10-25, spec/profiles/conditional-logit.md). Requires specification.groups; specification.options.likelihood (exact, or R's breslow/efron approximations) and drop_uninformative (Stata and statsmodels drop groups whose outcomes are all 0 or all 1, R keeps them, which changes nobs); estimate, std_error and p_value on every row that isn't dropped; metrics.nobs; and a default vcov with type and ssc.convention. metrics.log_lik and structures.groups are expected, and n_groups when the tool reports one (Stata clogit doesn't); convergence is vocabulary only, since statsmodels doesn't keep it and R only warns. A Poisson fit with one fixed effect per group may claim it with specification.options.route poisson_fe when every group left has exactly one positive outcome (structures.groups.multiple_positive false, drop_uninformative true). Not for unconditional FE logit (fixest feglm, pyfixest feglm, bife), which estimates the group effects: those records claim glm/0.1.",
   "x-extends": [],
   "x-deviations": [],
   "allOf": [
@@ -14,6 +14,14 @@
     "rules": {
       "type": "object",
       "required": ["specification", "metrics", "structures"],
+      "if": {"properties": {"specification": {"properties": {"options": {"properties": {"route": {"const": "poisson_fe"}}, "required": ["route"]}}, "required": ["options"]}}, "required": ["specification"]},
+      "then": {
+        "description": "Poisson with group fixed effects is the conditional logit only when every group left has exactly one positive outcome.",
+        "properties": {
+          "specification": {"properties": {"options": {"properties": {"drop_uninformative": {"const": true}}}}},
+          "structures": {"required": ["groups"], "properties": {"groups": {"required": ["multiple_positive"], "properties": {"multiple_positive": {"const": false}}}}}
+        }
+      },
       "properties": {
         "meta": {
           "properties": {
@@ -47,6 +55,12 @@
                   "description": "Whether groups whose outcomes are all 0 or all 1 (they add nothing to the likelihood) were dropped from the sample, and so from nobs.",
                   "type": "boolean",
                   "x-tools": {"clogit, xtlogit fe": "true (e(N_drop), e(N_group_drop))", "survival::clogit": "false: they stay in n", "statsmodels": "true (ModelWarning \"Dropped ... groups\")"}
+                },
+                "route": {
+                  "description": "How the conditional likelihood was maximised: conditional_mle (a conditional-logit routine; also when absent) or poisson_fe (Poisson regression with one fixed effect per group, equal to the conditional logit when every group has exactly one positive outcome).",
+                  "type": "string",
+                  "x-vocabulary": ["conditional_mle", "poisson_fe"],
+                  "x-tools": {"fixest fepois": "to_estimation(fit, conditional_logit = TRUE) in estrec for R"}
                 },
                 "optimizer": {
                   "type": "string",

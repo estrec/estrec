@@ -66,18 +66,27 @@ recs = ef.from_pyfixest(fits, data)         # a multiple estimation: {model name
 `data` is the frame you fitted on (for the missing-value and singleton counts). OLS `feols`
 fits, with or without fixed effects; pyfixest isn't a dependency of estrec.
 
-## From statsmodels
+## From statsmodels and linearmodels
 
 ```python
-from statsmodels.discrete.conditional_models import ConditionalLogit
+import statsmodels.formula.api as smf
+from linearmodels import PanelOLS, IV2SLS
 
-fit = ConditionalLogit.from_formula("case ~ 0 + x1 + x2", groups="set", data=data).fit()
-ef.write(ef.from_statsmodels(fit, data, groups="set"), "fit.estrec.json")
+fit = smf.ols("y ~ x1 + x2", data).fit(cov_type="cluster", cov_kwds={"groups": data["firm"]})
+ef.write(ef.from_statsmodels(fit, data), "ols.estrec.json")
+
+fit = PanelOLS.from_formula("y ~ x1 + EntityEffects + TimeEffects", panel).fit(
+    cov_type="clustered", cluster_entity=True)
+ef.write(ef.from_linearmodels(fit), "fe.estrec.json")
 ```
 
-So far `ConditionalLogit` fits (`conditional-logit/0.1`); other statsmodels models raise
-NotImplementedError. statsmodels keeps the groups as an array: name them with `groups=`, or
-pass `data` holding that column. statsmodels isn't a dependency of estrec.
+statsmodels: OLS, WLS, GLS, GLM, Logit, Probit, Poisson, NegativeBinomial and
+ConditionalLogit. linearmodels: PanelOLS, PooledOLS, AbsorbingLS, IV2SLS, IVLIML and IVGMM.
+Each record's vcov says which small-sample correction the tool applied (statsmodels: no
+correction outside OLS, so a GLM's "HC1" is recorded as HC0; linearmodels: `debiased`, and
+PanelOLS's clustered vcov has no G/(G-1) by default). Neither tool keeps the names of clusters,
+weights or offsets: pass `data` (they're found as equal columns) or name them (`cluster=`,
+`weights=`, `offset=`; ConditionalLogit `groups=`). Neither package is a dependency of estrec.
 
 Records and collections print as a summary (the `estrec show` view), not as JSON: evaluate
 `rec` or `coll` in a session to see the estimates or the side-by-side table. They are plain

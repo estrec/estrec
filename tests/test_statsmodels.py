@@ -94,7 +94,7 @@ def test_groups_name_and_arrays(data):
 
 
 def test_other_models_refused(data):
-    fit = sm.Logit(data.y, sm.add_constant(data[["x1"]])).fit(disp=False)
+    fit = sm.QuantReg(data.y, sm.add_constant(data[["x1"]])).fit()
     with pytest.raises(NotImplementedError, match="ConditionalLogit"):
         ef.from_statsmodels(fit, data)
 

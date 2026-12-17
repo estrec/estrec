@@ -96,7 +96,9 @@ Two names differ in meaning across tools:
 - `vcov`: `type` and `ssc.convention` required. Stata's ML robust and cluster vcovs use
   N/(N−1) and G/(G−1); ppmlhdfe uses reghdfe's asymptotic adjustment (N/(N−1) robust,
   G/(G−1) cluster) and turns `vce(unadjusted)` into robust; fixest and pyfixest follow their
-  `ssc()` settings. `oim`, `opg`, `eim` join the core's vocabulary for `type`.
+  `ssc()` settings. statsmodels computes the plain sandwich (HC0) for GLM and discrete models
+  whatever `cov_type` HCn is asked for, so writers record those as HC0 with the tool's label in
+  `tool_type`. `oim`, `opg`, `eim` join the core's vocabulary for `type`.
 - `numerics`: `converged` (Stata `e(converged)`, R `converged`, fixest `convStatus`,
   statsmodels `converged`, pyfixest `_convergence`) and, when stored, `iterations` (Stata
   `e(ic)`, R `iter`, fixest `iterations`, statsmodels `fit_history["iteration"]`).

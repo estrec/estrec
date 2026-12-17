@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Python: `estrec.from_statsmodels()` also writes OLS, WLS, GLS (inference/0.1), GLM and
+  Logit, Probit, Poisson, NegativeBinomial (inference/0.1, glm/0.1); new
+  `estrec.from_linearmodels()` writes PanelOLS, PooledOLS, AbsorbingLS (linear-fe/0.1 with
+  fixed effects) and IV2SLS, IVLIML, IVGMM (iv/0.1, first-stage F and partial R²). Each
+  vcov's ssc states the tool's correction, checked by rebuilding the sandwich in the tests:
+  statsmodels' HC1-HC3 outside OLS are HC0 (recorded so, with the label in `tool_type`);
+  statsmodels' cluster correction is G/(G-1) (N-1)/(N-K) for every model; linearmodels'
+  `debiased` factor N/(N-K-effects df) is read from PanelOLS's covariance estimator, and its
+  clustered vcov has no G/(G-1) unless `group_debias`. Cross-checked against R (lm + sandwich,
+  glm, fixest).
 - Conditional logit in R and Python, as Stata's `clogit` already was. R:
   `to_estimation()` on a `survival::clogit` fit (exact, Breslow or Efron likelihood; groups
   from `strata()`; all-0 and all-1 groups kept in `n`, so `drop_uninformative: false`; with

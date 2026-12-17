@@ -103,6 +103,7 @@ __all__ = [
     "count_elements",
     "decode_nonfinite",
     "fields_above",
+    "from_linearmodels",
     "from_pyfixest",
     "from_statsmodels",
     "glance",
@@ -178,8 +179,18 @@ def from_pyfixest(fit, data, **kwargs):
 
 @returning(as_any)
 def from_statsmodels(fit, data=None, **kwargs):
-    """The estrec record for a statsmodels fit (so far: ConditionalLogit). See
+    """The estrec record for a statsmodels fit (OLS, WLS, GLS, GLM, Logit, Probit, Poisson,
+    NegativeBinomial, ConditionalLogit). See
     `estrec.statsmodels`; needs statsmodels, which estrec does not install."""
     from .statsmodels import from_statsmodels as _from_statsmodels
 
     return _from_statsmodels(fit, data, **kwargs)
+
+
+@returning(as_any)
+def from_linearmodels(fit, data=None, **kwargs):
+    """The estrec record for a linearmodels fit (PanelOLS, PooledOLS, AbsorbingLS, IV2SLS,
+    IVLIML, IVGMM). See `estrec.linearmodels`; needs linearmodels, which estrec does not install."""
+    from .linearmodels import from_linearmodels as _from_linearmodels
+
+    return _from_linearmodels(fit, data, **kwargs)

@@ -8,7 +8,7 @@
 * claiming the profiles the command fits:
 *
 *   regress                         inference/0.1
-*   areg, xtreg fe, reghdfe         inference/0.1, linear-fe/0.1
+*   areg, xtreg fe, reghdfe, fereg  inference/0.1, linear-fe/0.1
 *   xtreg re                        inference/0.1
 *   ivregress, ivreg2               inference/0.1, iv/0.1
 *   ivreghdfe                       inference/0.1, iv/0.1, linear-fe/0.1
@@ -104,7 +104,7 @@ program define _estrec_write
 	if "`cmd'" == "regress" local kind regress
 	else if "`cmd'" == "areg" local kind areg
 	else if "`cmd'" == "xtreg" & inlist("`e(model)'", "fe", "re") local kind xtreg_`e(model)'
-	else if "`cmd'" == "reghdfe" & "`e(model)'" == "ols" local kind reghdfe
+	else if inlist("`cmd'", "reghdfe", "fereg") & "`e(model)'" == "ols" local kind reghdfe
 	else if "`cmd'" == "ivregress" local kind ivregress
 	else if inlist("`cmd'", "ivreg2", "ivreghdfe") local kind `cmd'
 	else if inlist("`cmd'", "logit", "logistic", "probit", "poisson", "nbreg") local kind ml
@@ -963,6 +963,11 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 
 	opts = _on()
 	if (_isin(kind, ("reghdfe", "ivreghdfe", "ppmlhdfe"))) _oa(opts, "drop_singletons", _ej_b(_e("drop_singletons")), 3)
+	if (cmd == "fereg") {
+		_oa(opts, "tolerance", _en("fereg_tolerance"), 3)
+		_oa(opts, "max_iterations", _en("fereg_iterate"), 3)
+		_oa(opts, "dof", (_eg("dofmethod") != "" ? _ej_s(_eg("dofmethod")) : ""), 3)
+	}
 	else if (_isin(kind, ("areg", "xtreg_fe"))) _oa(opts, "drop_singletons", "false", 3)
 	if (kind == "ivregress") _oa(opts, "small", _ej_b(small), 3)
 	if (cmd == "nbreg") _oa(opts, "dispersion", _ej_s(_eg("dispers")), 3)
@@ -1026,6 +1031,16 @@ void _er_write(string scalar fn, real scalar replace, real scalar lv)
 	if (kind == "reghdfe") {
 		_oa(num, "kind", _ej_s("object"), 4)
 		_oa(num, "iterative", "true", 4)
+		if (cmd == "fereg") {
+			// the route fereg ran, in its own words (e(fe_method), e(fe_reduction), ...)
+			_oa(num, "algorithm", (_eg("fe_method") != "" ? _ej_s(_eg("fe_method")) : ""), 4)
+			_oa(num, "reduction", (_eg("fe_reduction") != "" ? _ej_s(_eg("fe_reduction")) : ""), 4)
+			_oa(num, "preconditioner", (_eg("fe_preconditioner") != "" ? _ej_s(_eg("fe_preconditioner")) : ""), 4)
+			_oa(num, "acceleration", (_eg("fe_acceleration") != "" ? _ej_s(_eg("fe_acceleration")) : ""), 4)
+			_oa(num, "tolerance", _en("fereg_tolerance"), 4)
+			_oa(num, "max_iterations", _en("fereg_iterate"), 4)
+			_oa(num, "threads", _en("fereg_threads"), 4)
+		}
 		_oa(num, "iterations", _en("ic"), 4)
 		_oa(num, "converged", _ej_b(conv_ok), 4)
 	}
@@ -1269,6 +1284,8 @@ void _er_ssc(string scalar conv, string scalar formula, string scalar kcounts, s
 		// The worked converter's strings (converters/reghdfe), so its records and these compare equal
 		formula = vtype == "CRV1" ? "(N-1)/(N-K) * G/(G-1), K = df_m + df_a" : (vtype == "HC1" ? "N/(N-K), K = df_m + df_a" : (isiid ? "s2 = RSS/(N-K), K = df_m + df_a" : ""))
 		kcounts = "df_m regressors plus df_a absorbed levels (initial minus redundant minus nested in clusters)"
+		// fereg sets a clustered vcov's negative eigenvalues to zero (Cameron-Gelbach-Miller) in the reported units
+		if (cmd == "fereg" & _e("fereg_psd_adjusted") == 1) formula = formula + "; negative eigenvalues set to zero (Cameron-Gelbach-Miller, fereg e(fereg_psd_adjusted))"
 	}
 	else if (linear & small) {
 		conv = kind == "areg" ? "stata areg" : (kind == "xtreg_fe" ? "stata xtreg" : (kind == "regress" ? "stata" : (kind == "ivregress" ? "stata ivregress" : cmd)))
@@ -1301,7 +1318,7 @@ struct erobj scalar _er_prov(string scalar cmd, string scalar vcmd, string scala
 	string rowvector software
 	string scalar src, s
 	prov = _on()
-	src = _isin(cmd, ("reghdfe", "ivreghdfe", "ivreg2", "ppmlhdfe")) ? "SSC" : "Stata"
+	src = _isin(cmd, ("reghdfe", "ivreghdfe", "ivreg2", "ppmlhdfe", "fereg")) ? "SSC" : "Stata"
 	software = _ej_o(("name", "version", "purl", "role", "source"), (_ej_s(vcmd),
 		(ver_cmd != "" ? _ej_s(ver_cmd) : _ej_s(strofreal(c("stata_version")))),
 		(src == "SSC" & ver_cmd != "" ? _ej_s("pkg:generic/" + cmd + "@" + ver_cmd) : ""), _ej_s("estimator"), _ej_s(src)))

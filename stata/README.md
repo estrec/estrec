@@ -40,6 +40,7 @@ drops what it held. Options: `records()`, `labels()`, `locators()` (one per file
 | `xtreg, fe` | inference, linear-fe | the panel variable is the fixed effect; `xtset` in `specification.state` |
 | `xtreg, re` | inference | z tests, so no `df_residual` and `df_t` null |
 | `reghdfe` | inference, linear-fe | same record as `converters/reghdfe` |
+| `fereg` (Schmieder) | inference, linear-fe | fereg posts reghdfe's results, so the same record as `reghdfe` for the same model (estimates, SEs, absorbed df, levels and singletons equal in the tests), plus fereg's solver route (`e(fe_method)`, `e(fe_reduction)`, `e(fe_preconditioner)`, `e(fe_acceleration)`), tolerance, iteration limit, threads and `dof()`; a clustered vcov whose negative eigenvalues fereg zeroed says so in its formula. `feppml` isn't mapped yet (core record) |
 | `ivregress` | inference, iv | without `small`, z tests (no `df_residual`); runs `estat firststage`, `overid` and `endogenous` (`noestat` skips them) |
 | `ivreg2` | inference, iv | as `ivregress` without `small`; first-stage tests with `first`/`ffirst`, C test with `endog()` |
 | `ivreghdfe` | inference, iv, linear-fe | |
@@ -56,7 +57,7 @@ drops what it held. Options: `records()`, `labels()`, `locators()` (one per file
 | `mi estimate:` | inference, mi | `e(b_mi)`, `e(V_mi)`; each row's t test on its own `df` (`e(df_mi)`) and `mi` (W, B, RVI, FMI, df, relative efficiency); `df_t` null; no model profile; `imputation()` gives the imputation method, which Stata doesn't keep (mi/0.1 expects it) |
 | anything else with `e(b)`, `e(V)` | none | core fields only |
 
-Tested with Stata 18 MP, reghdfe 6.13.1, ivreg2 4.1.12 and ivreghdfe 1.1.4
+Tested with Stata 18 MP and Stata 19 MP, reghdfe 6.13.1, fereg 0.6.8, ivreg2 4.1.12 and ivreghdfe 1.1.4
 (`tests/test_stata.py`: each command at every disclosure level validates with no warnings
 and reproduces Stata's results table, including where it shows no test). estrec records what Stata reports, under the
 record's name for it, and does not compute statistics of its own: `nobs` is `e(N)`, which

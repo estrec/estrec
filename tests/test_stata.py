@@ -79,6 +79,10 @@ CASES = {
     "xtreg_fe_robust": ("xtreg price mpg weight, fe vce(robust)", [INF, FE], None),
     "xtreg_re": ("xtreg price mpg weight, re vce(robust)", [INF], None),
     "reghdfe": ("reghdfe price mpg weight, absorb(rep78 id) vce(cluster id)", [INF, FE], "reghdfe"),
+    "fereg": ("fereg price mpg weight, absorb(rep78 id) vce(cluster id)", [INF, FE], "fereg"),
+    "reghdfe_aw": ("reghdfe price mpg weight [aw=turn], absorb(rep78) vce(robust)", [INF, FE], "reghdfe"),
+    "fereg_aw": ("fereg price mpg weight [aw=turn], absorb(rep78) vce(robust)", [INF, FE], "fereg"),
+    "fereg_iid_dofnone": ("fereg price mpg weight, absorb(rep78 id) dof(none)", [INF, FE], "fereg"),
     "ivregress_2sls": ("ivregress 2sls price weight (mpg = length turn)", [INF, IV], None),
     "ivregress_liml": ("ivregress liml price weight (mpg = length turn), small vce(robust)", [INF, IV], None),
     "ivregress_gmm": ("ivregress gmm price weight (mpg = length turn)", [INF, IV], None),
@@ -191,7 +195,7 @@ def installed(stata, tmp_path_factory) -> set:
     log = _run(
         stata,
         out,
-        "foreach p in reghdfe ivreg2 ivreghdfe ppmlhdfe {\ncapture which `p'\nif !_rc di \"HAVE `p'\"\n}",
+        "foreach p in reghdfe ivreg2 ivreghdfe ppmlhdfe fereg {\ncapture which `p'\nif !_rc di \"HAVE `p'\"\n}",
     )
     return {line.split()[1] for line in log.splitlines() if line.startswith("HAVE ")}
 
@@ -488,6 +492,35 @@ def test_ppmlhdfe(written, installed):
     assert rec["metrics"]["df_residual"] > 0 and vc["df_t"] is None  # e(df), z tests
     fe2 = _case(written, installed, "reghdfe")["structures"]["fixed_effects"]
     assert [fe["name"] for fe in fe2] == ["rep78", "id"]  # e(extended_absvars), not "1.rep78"
+
+
+def test_fereg(written, installed):
+    """fereg posts reghdfe's results: same model, same record apart from the solver."""
+    if not {"fereg", "reghdfe"} <= installed:
+        pytest.skip("needs fereg and reghdfe")
+    for fe_name, rh_name in (("fereg", "reghdfe"), ("fereg_aw", "reghdfe_aw")):
+        fe, rh = _case(written, installed, fe_name), _case(written, installed, rh_name)
+        assert fe["meta"]["profiles"] == rh["meta"]["profiles"]
+        assert fe["provenance"]["software"][0]["name"] == "fereg"
+        for a, b in zip(fe["parameters"], rh["parameters"]):
+            assert a["term"] == b["term"]
+            assert a["estimate"] == pytest.approx(b["estimate"], rel=1e-8)
+            assert a["std_error"] == pytest.approx(b["std_error"], rel=1e-8)
+        vf, vr = fe["structures"]["vcov"][0], rh["structures"]["vcov"][0]
+        assert vf["type"] == vr["type"] and vf["ssc"]["formula"] == vr["ssc"]["formula"]
+        assert vf["ssc"]["convention"] == "fereg"
+        assert [(f["name"], f["levels"]) for f in fe["structures"]["fixed_effects"]] == [
+            (f["name"], f["levels"]) for f in rh["structures"]["fixed_effects"]
+        ]
+        for k in ("nobs", "df_residual", "df_absorbed", "n_singletons", "r2_within"):
+            assert fe["metrics"][k] == pytest.approx(rh["metrics"][k], rel=1e-10)
+    num = _case(written, installed, "fereg")["structures"]["numerics"]
+    assert num["converged"] is True and num["tolerance"] == 1e-8 and num["max_iterations"] == 16000
+    assert num["algorithm"] and "iterations" in num
+    opts = _case(written, installed, "fereg")["specification"]["options"]
+    assert opts["drop_singletons"] is True and opts["tolerance"] == 1e-8
+    none = _case(written, installed, "fereg_iid_dofnone")
+    assert none["structures"]["vcov"][0]["type"] == "iid"
 
 
 def test_clogit(written, installed):

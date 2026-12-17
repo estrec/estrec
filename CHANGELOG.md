@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Stata: `estrec write` after `fereg` (Schmieder's, 0.6.8) writes an inference/0.1 +
+  linear-fe/0.1 record through the reghdfe mapping (fereg posts reghdfe's results), adding
+  fereg's solver route, tolerance, iteration limit, threads and `dof()`, and noting a
+  Cameron-Gelbach-Miller eigenvalue adjustment in the vcov's formula. Tested against reghdfe on
+  the same models (clustered; aweights with robust) in Stata 18 and 19: equal estimates and SEs
+  (1e-8), absorbed df, levels and singletons. `feppml` is not mapped yet.
 - Python: `estrec.from_statsmodels()` also writes OLS, WLS, GLS (inference/0.1), GLM and
   Logit, Probit, Poisson, NegativeBinomial (inference/0.1, glm/0.1); new
   `estrec.from_linearmodels()` writes PanelOLS, PooledOLS, AbsorbingLS (linear-fe/0.1 with

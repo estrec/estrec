@@ -32,8 +32,8 @@
   </div>
   <div class="panes">
   <section class="pane" role="tabpanel" id="pane-python" aria-labelledby="tab-python">
-    <p>The reference package: the writer for pyfixest fits, the validator and
-    <code>estrec show</code>.</p>
+    <p>The reference package: the writers for pyfixest, statsmodels and linearmodels fits,
+    the validator and <code>estrec show</code>.</p>
     <pre>pip install "estrec[jsonschema] @ git+https://github.com/estrec/estrec"</pre>
     <pre>import pyfixest as pf, estrec as ef
 fit = pf.feols("y ~ x1 + x2 | firm + year", data, vcov={"CRV1": "firm"})
@@ -43,7 +43,8 @@ ef.write(ef.from_pyfixest(fit, data), "fit.estrec.json")</pre>
     <a href="https://github.com/estrec/estrec#the-validator">README</a>.</p>
   </section>
   <section class="pane" role="tabpanel" id="pane-r" aria-labelledby="tab-r" hidden>
-    <p>From fixest fits (<code>feols</code>, <code>feglm</code>, <code>fepois</code>):</p>
+    <p>From fixest (<code>feols</code>, <code>feglm</code>, <code>fepois</code>), <code>lm</code>,
+    <code>glm</code> and <code>survival::clogit</code> fits:</p>
     <pre>remotes::install_github("estrec/estrec", subdir = "r")
 estrec::write_estimation(fit, "fit.estrec.json")</pre>
   </section>

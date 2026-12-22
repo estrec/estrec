@@ -82,12 +82,38 @@ recs = ef.from_pyfixest(fits, data)     # {model name: record}</pre>
     nothing; <code>ef.read("fit.estrec.json")</code> reads a record back.
     <code>ef.write(rec, path, level=3)</code> writes at a lower
     <a href="#levels">disclosure level</a>.</p>
+    <p>From statsmodels (<code>OLS</code>, <code>WLS</code>, <code>GLS</code>,
+    <code>GLM</code>, <code>Logit</code>, <code>Probit</code>, <code>Poisson</code>,
+    <code>NegativeBinomial</code>, <code>ConditionalLogit</code>) and linearmodels
+    (<code>PanelOLS</code>, <code>PooledOLS</code>, <code>AbsorbingLS</code>,
+    <code>IV2SLS</code>, <code>IVLIML</code>, <code>IVGMM</code>) fits:</p>
+    <pre>import statsmodels.formula.api as smf
+from linearmodels import PanelOLS
+
+fit = smf.ols("y ~ x1 + x2", data).fit(cov_type="cluster", cov_kwds={"groups": data["firm"]})
+ef.write(ef.from_statsmodels(fit, data), "ols.estrec.json")
+
+fit = PanelOLS.from_formula("y ~ x1 + EntityEffects + TimeEffects", panel).fit(
+    cov_type="clustered", cluster_entity=True)
+ef.write(ef.from_linearmodels(fit), "fe.estrec.json")</pre>
+    <p>Neither package keeps the names of cluster, weight or offset variables. Pass the data
+    frame, where they're found as equal columns, or name them with <code>cluster=</code>,
+    <code>weights=</code> or <code>offset=</code>. For a conditional logit, name the groups:</p>
+    <pre>from statsmodels.discrete.conditional_models import ConditionalLogit
+
+fit = ConditionalLogit.from_formula("case ~ 0 + x1 + x2", groups="stratum", data=d).fit()
+ef.write(ef.from_statsmodels(fit, d, groups="stratum"), "clogit.estrec.json")</pre>
+    <p>Each record's vcov says which small-sample correction the tool applied; the two tools'
+    defaults differ from Stata's and fixest's. See the
+    <a href="https://github.com/estrec/estrec#from-statsmodels-and-linearmodels">README</a>.
+    Neither package is a dependency of estrec.</p>
     <p>Other models: build the record yourself with <code>ef.new_record()</code>; see the
     <a href="https://github.com/estrec/estrec#the-validator">README</a>.</p>
   </section>
   <section class="pane" role="tabpanel" id="wp-r" aria-labelledby="w-r" hidden>
     <p>Install, then write from fixest (<code>feols</code>, including IV, <code>feglm</code>,
-    <code>fepois</code>) and base R <code>lm</code> and <code>glm</code> fits:</p>
+    <code>fepois</code>), base R <code>lm</code> and <code>glm</code>, and
+    <code>survival::clogit</code> fits:</p>
     <pre>remotes::install_github("estrec/estrec", subdir = "r")</pre>
     <pre>library(fixest)
 library(estrec)
@@ -104,8 +130,20 @@ write_estimation(fits, "fits.estrec.json")</pre>
     <p><code>to_estimation(fit)</code> returns the record as a list instead of writing it.
     Tests you run afterwards (<code>wald()</code>, <code>car::linearHypothesis()</code>,
     <code>marginaleffects::hypotheses()</code>) can be added with <code>add_test()</code>.
-    <code>level = 3</code> writes at a lower <a href="#levels">disclosure level</a>. More in
-    the <a href="https://github.com/estrec/estrec/tree/main/r">R package's README</a>.</p>
+    <code>level = 3</code> writes at a lower <a href="#levels">disclosure level</a>.</p>
+    <p>Conditional logit: <code>clogit()</code> fits are written as they are, with the
+    <code>strata()</code> variables as the groups. A conditional logit fitted as a Poisson
+    model with one fixed effect per choice set, and one chosen alternative in each, can be
+    recorded as one too:</p>
+    <pre>m &lt;- survival::clogit(case ~ x1 + x2 + strata(set), data)
+write_estimation(m, "clogit.estrec.json")
+
+f &lt;- fepois(chosen ~ price + quality | choice_set, d, vcov = "iid", ssc = ssc(adj = FALSE))
+write_estimation(f, "f.estrec.json", conditional_logit = TRUE)</pre>
+    <p><code>conditional_logit = TRUE</code> checks those conditions on the estimation sample
+    and stops if they don't hold. <code>ssc(adj = FALSE)</code> gives <code>clogit</code>'s
+    standard errors; fixest's default counts every choice set as a parameter. More in the
+    <a href="https://github.com/estrec/estrec/tree/main/r">R package's README</a>.</p>
   </section>
   <section class="pane" role="tabpanel" id="wp-stata" aria-labelledby="w-stata" hidden>
     <p>Stata 16 or later. Install, then run <code>estrec write</code> right after an
@@ -114,9 +152,10 @@ write_estimation(fits, "fits.estrec.json")</pre>
     <pre>regress price mpg weight, vce(cluster rep78)
 estrec write using "price.estrec.json", replace</pre>
     <p>Supported: <code>regress</code>, <code>areg</code>, <code>xtreg</code> (fe, re),
-    <code>reghdfe</code>, <code>ivregress</code>, <code>ivreg2</code>, <code>ivreghdfe</code>,
-    <code>logit</code>, <code>logistic</code>, <code>probit</code>, <code>poisson</code>,
-    <code>nbreg</code>, <code>glm</code>, <code>ppmlhdfe</code>, <code>clogit</code>,
+    <code>reghdfe</code>, <code>fereg</code>, <code>ivregress</code>, <code>ivreg2</code>,
+    <code>ivreghdfe</code>, <code>logit</code>, <code>logistic</code>, <code>probit</code>,
+    <code>poisson</code>, <code>nbreg</code>, <code>glm</code>, <code>ppmlhdfe</code>,
+    <code>feppml</code>, <code>clogit</code>,
     <code>stcox</code>, <code>streg</code>, <code>mixed</code>, <code>me*</code>, and the
     <code>svy:</code>, <code>bootstrap:</code> and <code>mi estimate:</code> prefixes. Any
     other command that posts <code>e(b)</code> and <code>e(V)</code> gets a record with the
@@ -154,8 +193,13 @@ proc reg data=mydata; model y = x1 x2 / covb; run; quit;
     <p>Each supported procedure run in between gives one record (numbered when there are
     several): <code>REG</code>, <code>GLM</code>, <code>LOGISTIC</code>, <code>GENMOD</code>,
     <code>SURVEYREG</code>, <code>SURVEYLOGISTIC</code>, <code>MIXED</code>,
-    <code>GLIMMIX</code>, <code>PANEL</code>, <code>SYSLIN</code>, and Hayes's PROCESS. See the
-    <a href="https://github.com/estrec/estrec/tree/main/sas">SAS README</a>.</p>
+    <code>GLIMMIX</code>, <code>PANEL</code>, <code>SYSLIN</code>, and Hayes's PROCESS.</p>
+    <p><code>LOGISTIC</code> with a <code>STRATA</code> statement is recorded as a conditional
+    logit. SAS doesn't print the stratum variables' names, so give them:</p>
+    <pre>%estrec_begin;
+proc logistic data=mydata; strata set; model case(event='1') = x1 x2 / covb; run;
+%estrec_end(out=clogit.estrec.json, strata=set);</pre>
+    <p>See the <a href="https://github.com/estrec/estrec/tree/main/sas">SAS README</a>.</p>
   </section>
   <section class="pane" role="tabpanel" id="wp-julia" aria-labelledby="w-julia" hidden>
     <p>From FixedEffectModels.jl (<code>reg</code>) and GLM.jl (<code>lm</code>,

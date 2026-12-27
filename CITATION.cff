@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use estrec in your research, please cite it as below."
+title: "estrec: a file format for statistical estimation records"
+abstract: >-
+  estrec ("estimation record") is a file format for one statistical estimation
+  run: what was estimated, what came out, and how and where it ran, as a small
+  JSON record that any software can write and read. This repository holds the
+  specification, JSON Schemas, and the reference validator, writer and
+  redactor, with writers for Stata, R, Python, Julia, SAS and SPSS.
+type: software
+authors:
+  - family-names: Matherly
+    given-names: Ted
+    affiliation: University of Oklahoma
+    orcid: "https://orcid.org/0000-0002-8628-1004"
+# The code is MIT; the specification, profiles and schemas (spec/, schema/)
+# are CC0 1.0. CFF reads a list of licenses as a choice between them, which
+# this is not, so only the code's license is given here.
+license: MIT
+repository-code: "https://github.com/estrec/estrec"
+url: "https://estrec.org"
+keywords:
+  - econometrics
+  - statistics
+  - reproducibility
+  - provenance
+  - JSON Schema
+  - regression
+  - fixed effects
+  - replication

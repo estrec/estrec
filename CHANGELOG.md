@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CITATION.cff, so GitHub's "Cite this repository" and the Zenodo archive of each release
+  name the author (with ORCID and affiliation) rather than the repository.
 - SAS: PROC LOGISTIC with a STRATA statement (a conditional analysis) was recorded as an
   unconditional binomial logit (glm/0.1) with no log-likelihood. It now claims inference/0.1
   and conditional-logit/0.1: groups from `%estrec_end(strata=)` (SAS doesn't print the stratum

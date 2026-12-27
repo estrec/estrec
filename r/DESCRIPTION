@@ -1,7 +1,7 @@
 Package: estrec
 Type: Package
 Title: Write Estimation Results as 'estrec' Records
-Version: 0.1.0.9000
+Version: 0.2.0
 Authors@R: person("Ted", "Matherly", role = c("aut", "cre"),
     email = "jemather@gmail.com")
 Description: Writes fitted models as records in the 'estrec' format, a JSON

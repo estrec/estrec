@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-27)
 
 - CITATION.cff, so GitHub's "Cite this repository" and the Zenodo archive of each release
   name the author (with ORCID and affiliation) rather than the repository.
